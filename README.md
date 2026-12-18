@@ -10,7 +10,7 @@
   <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-8266e8?style=flat-square">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-3286c9?style=flat-square">
   <img alt="In development" src="https://img.shields.io/badge/status-in%20development-c88d28?style=flat-square">
-  <a href="https://polyformproject.org/licenses/noncommercial/1.0.0/"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-636675?style=flat-square"></a>
+  <a href="[https://polyformproject.org/licenses/noncommercial/1.0.0/](https://polyformproject.org/licenses/noncommercial/1.0.0)"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-636675?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -296,4 +296,4 @@ When [reporting an issue](https://github.com/NoxusCZ/Prism-Display/issues), incl
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/).
+[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
