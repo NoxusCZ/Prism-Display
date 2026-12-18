@@ -1,0 +1,80 @@
+# PrismDisplay
+
+PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 network. The computer that starts the connection shares its screen. The other computer receives the video in a fullscreen window. Both run the same app.
+
+## First connection
+
+1. Open PrismDisplay on both computers. Connect them to a trusted LAN or an existing USB Ethernet or Thunderbolt network bridge. A charging cable alone does not provide a network.
+2. On the sending computer, choose **Mirror** to share the primary desktop or **Extend** to add a monitor. Start with **1920 × 1080 at 60 Hz**. Use the settings slider to change resolution, refresh rate, input permissions and monitor position.
+3. Choose the receiver under **Nearby devices**. If discovery is unavailable, choose **Connect by IP** and enter the receiver's local IPv4 address. With multiple network adapters, check that the address belongs to the network both computers share.
+4. Verify all eight digits on both computers. Confirm only a matching code from a computer you recognize. Remote input is off at launch. When enabled, mouse coordinates map to the shared screen, but the keyboard controls the host's focused application, including applications on other screens.
+5. For Extend, drag a window across the selected desktop edge. On the receiver, move to the top edge to reveal controls. The receiver can request a mode or resolution change. The sender must approve and both sides must pair again.
+6. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on macOS to disconnect. The onscreen Disconnect button also ends the session.
+
+## Platform requirements
+
+- **Windows** uses WebView2, Media Foundation and a D3D11 GPU with H.264 decoding. The x64 build targets modern Windows 10 and 11. Use a landscape primary screen for Mirror.
+- **Windows Extend** needs an independently installed, compatible [Parsec Virtual Display Driver](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation) on the sender. Review the vendor's installation instructions and applicable terms. The installer does not install a driver or change driver settings. PrismDisplay calls the [Parsec VDD device interface](https://github.com/nomi-san/parsec-vdd/blob/main/docs/VDD_LIBRARY_USAGE.md) and selects an available Windows display mode. It cannot add arbitrary EDID modes. If the driver is absent or rejects a mode, use Mirror or choose a supported mode.
+- **macOS 14+** uses ScreenCaptureKit, VideoToolbox and Metal. Allow screen recording for the sender and local network access for discovery. Remote control requires Accessibility access on the sender. Restart the app after changing permissions if prompted. Extend depends on the [private CGVirtualDisplay API](https://chromium.googlesource.com/chromium/src/+/HEAD/ui/display/mac/test/virtual_display_util_mac.mm). HiDPI uses half-size logical dimensions with the selected output pixel dimensions.
+- **Network** uses UDP 48972 for sessions and mDNS on UDP 5353 for discovery. The app advertises its hostname, operating system and a per-launch identifier. Use a trusted local network. No public relay, cloud account, audio or recording is involved.
+
+## Run from source
+
+Install Node.js 22.12 or later and stable Rust with Cargo. Windows needs Visual Studio C++ Build Tools, MSVC and the Windows SDK. On macOS install Xcode with a macOS 14 or newer SDK. Run these commands in the directory containing package.json.
+
+### Windows PowerShell
+
+```powershell
+npm.cmd ci
+npm.cmd run desktop
+```
+
+To build the installer after closing the development window, run
+
+```powershell
+npm.cmd run release -- --bundles nsis
+```
+
+The executable is in `src-tauri/target/release/prism-display.exe` and the installer is in `src-tauri/target/release/bundle/nsis/`.
+
+### macOS Terminal
+
+```sh
+npm ci
+npm run desktop
+```
+
+To create the application and disk image on a Mac, run
+
+```sh
+npm run release -- --bundles app,dmg
+```
+
+Find the results under `src-tauri/target/release/bundle/`. Distribution signing and notarization require the publisher's own credentials.
+
+## Transport and performance
+
+H.264 Annex B access units move over a dedicated video channel multiplexed with control traffic on one UDP socket. The 23-byte video header uses big-endian integers. Each slice carries up to 1,120 bytes. One XOR parity slice per ten data slices supports single-loss recovery. A short retransmission cache supports NACKs. The receiver adjusts its target buffer between 2 and 12 ms and requests keyframes after unrecovered loss.
+
+Control records use JSON with a binary sequence prefix. Key and button changes are acknowledged and ordered. Mouse motion is sent without retries. The initial exchange uses ephemeral X25519 keys, HKDF-SHA256 and an on-screen comparison code. Subsequent packets use directional ChaCha20-Poly1305 keys and a replay window. The protocol has not received an independent security audit.
+
+The Windows sender prefers a hardware Media Foundation transform. If unavailable, it reads the converted NV12 texture back for software encoding. The receiver uses GPU video processing. On macOS the receiver imports IOSurface-backed frames and renders with Core Image and Metal. Native C++ and Objective-C++ are compiled by Cargo alongside the Rust modules.
+
+The HUD shows measured throughput and frame cadence. The latency figure is an **estimate** from encoder and decoder timing, half of the heartbeat round trip, and the target jitter buffer. It excludes scanout and does not measure glass-to-glass latency. Static desktops can produce fewer frames. Actual resolution and cadence depend on GPU, display mode and network capacity. Bridge detection uses interface names and link-local addresses. Other connections display LAN because the app does not verify the Wi-Fi generation.
+
+## Verification
+
+```sh
+npm run build
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --release --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --release --lib
+```
+
+An opt-in test captures one real desktop frame in memory, sends encrypted packets between two loopback sockets and checks the received bytes. On Windows it decodes the received access unit and presents to a hidden D3D11 swap chain. No frame is written to disk.
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --release --lib local_encode -- --ignored
+```
+
+Windows x64 was built and checked locally. Before distributing, verify the macOS build, Mac permissions, Windows driver compatibility, and live two-computer playback in both directions. Check display removal on disconnect and on loss of the peer, sustained 60/120 Hz, and input release after focus changes. The two-second watchdog signals shutdown. Driver and OS teardown can take additional time. No sustained latency or frame-rate guarantee has been established.

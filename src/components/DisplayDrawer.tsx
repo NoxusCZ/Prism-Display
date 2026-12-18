@@ -1,0 +1,175 @@
+import { useState } from "react";
+import { X, Monitor, Move, SlidersHorizontal } from "lucide-react";
+import { resolutions, type Settings } from "../types/ipc";
+import { ModeSelect } from "./ControlCenter";
+function Switch({
+  checked,
+  change,
+  label,
+}: {
+  checked: boolean;
+  change: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="switch"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
+      onClick={change}
+    >
+      <i />
+    </button>
+  );
+}
+export function DisplayDrawer({
+  value,
+  save,
+  close,
+  mac,
+}: {
+  value: Settings;
+  save: (s: Settings) => void;
+  close: () => void;
+  mac: boolean;
+}) {
+  const [draft, set] = useState(value);
+  const c = draft.config,
+    extend = c.mode === "Extend";
+  function patch(change: Partial<typeof c>) {
+    set({ ...draft, config: { ...c, ...change } });
+  }
+  function align(e: React.PointerEvent<HTMLDivElement>) {
+    const r = e.currentTarget.getBoundingClientRect(),
+      dx = e.clientX - r.left - r.width / 2,
+      dy = e.clientY - r.top - r.height / 2;
+    patch({
+      position:
+        Math.abs(dx) > Math.abs(dy)
+          ? { x: Math.sign(dx), y: 0 }
+          : { x: 0, y: Math.sign(dy) || 1 },
+    });
+  }
+  return (
+    <aside role="dialog" aria-modal aria-label="Display settings">
+      <header>
+        <SlidersHorizontal />
+        <h2>Display settings</h2>
+        <button className="icon ml-auto" onClick={close} title="Close">
+          <X />
+        </button>
+      </header>
+      <div className="options grow">
+        <label>Display mode</label>
+        <ModeSelect value={c.mode} onChange={(mode) => patch({ mode })} />
+        {extend && !mac && (
+          <p className="small">
+            Extend requires the Parsec Virtual Display Driver on this PC. Choose
+            a mode supported by the driver.
+          </p>
+        )}
+        <label htmlFor="size">Resolution</label>
+        <select
+          id="size"
+          value={draft.native ? "native" : c.width}
+          onChange={(e) => {
+            const [width, height] = resolutions.find(
+              ([w]) => w === Number(e.target.value),
+            ) ?? [1920, 1080];
+            set({
+              ...draft,
+              native: e.target.value === "native",
+              config: { ...c, width, height },
+            });
+          }}
+        >
+          {resolutions.map(([w, h]) => (
+            <option key={w} value={w}>
+              {w} × {h}
+            </option>
+          ))}
+          <option value="native">Match receiver</option>
+        </select>
+        <label>Refresh rate</label>
+        <div className="modes flex">
+          {([60, 120] as const).map((h) => (
+            <button
+              key={h}
+              aria-pressed={c.refresh_rate === h}
+              onClick={() => patch({ refresh_rate: h })}
+            >
+              {h} Hz
+            </button>
+          ))}
+        </div>
+        {extend && mac && (
+          <div className="row">
+            HiDPI
+            <Switch
+              label="HiDPI"
+              checked={c.hidpi}
+              change={() => patch({ hidpi: !c.hidpi })}
+            />
+          </div>
+        )}
+        {extend && (
+          <>
+            <label className="flex items-center gap-2">
+              <Move size={14} />
+              Display arrangement
+            </label>
+            <div
+              className="arrange"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                align(e);
+              }}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) align(e);
+              }}
+            >
+              <div>
+                <Monitor />1
+              </div>
+              <div
+                style={{
+                  transform:
+                    "translate(" +
+                    c.position.x * 87 +
+                    "px," +
+                    c.position.y * 53 +
+                    "px)",
+                }}
+              >
+                <Monitor />2
+              </div>
+            </div>
+            <p className="small">
+              Drag display 2 to an edge of your main display.
+            </p>
+          </>
+        )}
+        <div className="row">
+          Allow remote input
+          <Switch
+            label="Allow remote input"
+            checked={draft.control}
+            change={() => set({ ...draft, control: !draft.control })}
+          />
+        </div>
+        <p className="small">
+          The paired computer can use your mouse and keyboard
+          {mac ? " with Accessibility permission" : ""}. Keyboard input goes to
+          the focused app.
+        </p>
+      </div>
+      <div className="drawerFoot">
+        <button className="primary w-full" onClick={() => save(draft)}>
+          Save settings
+        </button>
+      </div>
+    </aside>
+  );
+}

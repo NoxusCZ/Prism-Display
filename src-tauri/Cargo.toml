@@ -1,0 +1,32 @@
+[package]
+name = "prism-display"
+version = "0.1.0"
+edition = "2021"
+build = "build.rs"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+cc = "1"
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+mdns-sd = "0.11"
+if-addrs = "0.13"
+ring = "0.17"
+crossbeam-channel = "0.5"
+tokio = { version = "1", features = ["time", "rt"] }
+ctrlc = {version="3",features= ["termination"] }
+socket2 = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Direct3D11", "Win32_Media_MediaFoundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+strip = true

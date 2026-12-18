@@ -10,6 +10,8 @@ Turn your MacBook into a true, low-latency extended monitor for your Windows PC�
 
 
 
+[Setup and build instructions](SETUP.md) · [Platform requirements](SETUP.md#platform-requirements) · [Verification](SETUP.md#verification)
+
 ## Overview
 
 **Prism Display** is built specifically for dual-OS setups running **Windows** and **macOS**. Instead of trapping your secondary machine inside a sluggish VNC/RDP window or basic screen mirroring, Prism Display gives you **true extended desktop continuity**—powered end-to-end by Rust for predictable frame pacing, memory safety, and minimal overhead.
@@ -38,4 +40,4 @@ Turn your MacBook into a true, low-latency extended monitor for your Windows PC�
 │  Virtual Display / DXGI   │  ───── Hardware Video ──────►    │   VideoToolbox Decode     │
 │  GPU Encode (NVENC/AMF)   │      (LAN / Thunderbolt)         │   Metal Surface Render    │
 └───────────────────────────┘                                  └───────────────────────────┘
-
+```

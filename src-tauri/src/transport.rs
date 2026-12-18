@@ -1,0 +1,762 @@
+mod crypto;
+pub mod video;
+use crate::{
+    discovery::PORT,
+    display::watchdog::Watchdog,
+    error::{Error, ResultOf},
+    protocol::*,
+};
+use crossbeam_channel::{bounded, Receiver, Sender};
+use crypto::{Cipher, Offer};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    net::{Ipv4Addr, SocketAddr, UdpSocket},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Emitter};
+use video::{Frame, Jitter};
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Settings {
+    pub config: DisplayConfig,
+    pub control: bool,
+    pub native: bool,
+}
+#[derive(Serialize, Default, Clone)]
+pub struct Status {
+    pub state: String,
+    pub host: bool,
+    pub peer: String,
+    pub code: String,
+    pub settings: Option<Settings>,
+    pub error: String,
+    pub wired: bool,
+}
+pub enum Action {
+    Connect(DeviceInfo, Settings),
+    Confirm,
+    Stop,
+    Input(HidEvent),
+    Change(DisplayConfig),
+    Quit,
+}
+pub struct Media {
+    pub host: bool,
+    pub settings: Settings,
+    pub stopped: Arc<AtomicBool>,
+    pub key: Arc<AtomicBool>,
+    pub input: Receiver<HidEvent>,
+    pub send: Sender<Frame>,
+    pub receive: Receiver<Frame>,
+    pub timing: Sender<f32>,
+    pub pointer: Sender<[f32; 2]>,
+}
+type Launch = Arc<dyn Fn(Media) -> ResultOf<()> + Send + Sync>;
+#[derive(Serialize, Deserialize)]
+struct Hello {
+    version: u32,
+    public: [u8; 32],
+    name: String,
+    settings: Option<Settings>,
+    size: [u32; 2],
+}
+#[derive(Serialize, Deserialize)]
+enum Control {
+    Ping(u64),
+    Pong(u64),
+    Accept,
+    Stop(String),
+    Input(HidEvent),
+    Change(DisplayConfig),
+    Nack(u32, Vec<u16>),
+    Key,
+    Stats(TelemetryStats),
+    Pointer([f32; 2]),
+}
+struct Channel {
+    addr: SocketAddr,
+    cipher: Cipher,
+    seq: u32,
+    expect: u32,
+    inflight: BTreeMap<u32, (Instant, Vec<u8>)>,
+    buffer: BTreeMap<u32, Control>,
+}
+impl Channel {
+    fn send(&mut self, s: &UdpSocket, c: Control, reliable: bool) -> ResultOf<()> {
+        let seq = if reliable {
+            self.seq += 1;
+            self.seq
+        } else {
+            0
+        };
+        let mut b = seq.to_be_bytes().to_vec();
+        b.extend(serde_json::to_vec(&c)?);
+        s.send_to(&self.cipher.seal(&b), self.addr)?;
+        if reliable {
+            self.inflight.insert(seq, (Instant::now(), b));
+        }
+        Ok(())
+    }
+    fn retry(&mut self, s: &UdpSocket) -> ResultOf<()> {
+        if self.inflight.len() > 512 {
+            return Err(Error::Message("Control connection stalled".into()));
+        }
+        for (t, b) in self.inflight.values_mut() {
+            if t.elapsed() > Duration::from_millis(28) {
+                s.send_to(&self.cipher.seal(b), self.addr)?;
+                *t = Instant::now();
+            }
+        }
+        Ok(())
+    }
+    fn receive(
+        &mut self,
+        s: &UdpSocket,
+        data: &mut [u8],
+        jitter: &mut Jitter,
+        video: bool,
+    ) -> Vec<Control> {
+        let mut out = vec![];
+        let Some(b) = self.cipher.open(data) else {
+            return out;
+        };
+        if b.len() < 5 {
+            return out;
+        }
+        let seq = u32::from_be_bytes(b[0..4].try_into().unwrap());
+        if seq == MAGIC {
+            if video {
+                jitter.add(b)
+            }
+            return out;
+        }
+        if seq == u32::MAX {
+            if b.len() == 8 {
+                self.inflight
+                    .remove(&u32::from_be_bytes(b[4..8].try_into().unwrap()));
+            }
+            return out;
+        }
+        let Ok(ctrl) = serde_json::from_slice(&b[4..]) else {
+            return out;
+        };
+        if seq == 0 {
+            out.push(ctrl)
+        } else if seq <= self.expect + 512 {
+            let mut ack = u32::MAX.to_be_bytes().to_vec();
+            ack.extend(seq.to_be_bytes());
+            let _ = s.send_to(&self.cipher.seal(&ack), self.addr);
+            if seq >= self.expect {
+                self.buffer.insert(seq, ctrl);
+            }
+            while let Some(c) = self.buffer.remove(&self.expect) {
+                self.expect += 1;
+                out.push(c);
+            }
+        }
+        out
+    }
+}
+pub struct Network {
+    socket: UdpSocket,
+    me: DeviceInfo,
+    size: [u32; 2],
+    pub status: Arc<Mutex<Status>>,
+    actions: Receiver<Action>,
+    launch: Launch,
+    app: Option<AppHandle>,
+    quit: bool,
+}
+impl Network {
+    pub fn bind(
+        me: DeviceInfo,
+        size: [u32; 2],
+        actions: Receiver<Action>,
+        app: AppHandle,
+        launch: Launch,
+    ) -> ResultOf<Self> {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, PORT))?;
+        let sock = socket2::SockRef::from(&socket);
+        let _ = sock.set_recv_buffer_size(4 << 20);
+        let _ = sock.set_send_buffer_size(2 << 20);
+        Ok(Self {
+            socket,
+            me,
+            size,
+            status: Arc::default(),
+            actions,
+            app: Some(app),
+            launch,
+            quit: false,
+        })
+    }
+    pub fn run(mut self) {
+        let mut error = String::new();
+        while !self.quit {
+            *self.status.lock().unwrap() = Status {
+                state: "idle".into(),
+                error,
+                ..Default::default()
+            };
+            error = self.wait().err().map(|e| e.to_string()).unwrap_or_default();
+        }
+    }
+    fn wait(&mut self) -> ResultOf<()> {
+        self.socket
+            .set_read_timeout(Some(Duration::from_millis(40)))?;
+        let mut data = [0; 1600];
+        loop {
+            while let Ok(a) = self.actions.try_recv() {
+                match a {
+                    Action::Quit => {
+                        self.quit = true;
+                        return Ok(());
+                    }
+                    Action::Connect(peer, settings) => {
+                        if !settings.config.valid() {
+                            return Err(Error::Message("Invalid display settings.".into()));
+                        }
+                        let ip = peer
+                            .ip
+                            .parse::<Ipv4Addr>()
+                            .map_err(|_| Error::Message("Enter an IPv4 address.".into()))?;
+                        if ip.is_multicast()
+                            || ip.is_unspecified()
+                            || ip.is_broadcast()
+                            || (!cfg!(test) && ip.is_loopback())
+                        {
+                            return Err(Error::Message(
+                                "Enter another computer's local IPv4 address.".into(),
+                            ));
+                        }
+                        return self.pair(
+                            (ip, peer.port).into(),
+                            Some(settings),
+                            None,
+                            peer.connection_type == ConnectionType::UsbBridge || ip.is_link_local(),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            if let Ok((n, addr)) = self.socket.recv_from(&mut data) {
+                if let Ok(hello) = serde_json::from_slice::<Hello>(&data[..n]) {
+                    if hello.version == 1
+                        && hello.settings.as_ref().is_some_and(|s| s.config.valid())
+                        && hello.name.len() < 256
+                    {
+                        return self.pair(
+                            addr,
+                            None,
+                            Some(hello),
+                            matches!(addr.ip(),std::net::IpAddr::V4(ip) if ip.is_link_local()),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    fn pair(
+        &mut self,
+        addr: SocketAddr,
+        request: Option<Settings>,
+        incoming: Option<Hello>,
+        wired: bool,
+    ) -> ResultOf<()> {
+        let host = request.is_some();
+        let offer = Offer::new()?;
+        let hello = serde_json::to_vec(&Hello {
+            version: 1,
+            public: offer.public,
+            name: self.me.name.clone(),
+            settings: request.clone(),
+            size: self.size,
+        })?;
+        self.socket
+            .set_read_timeout(Some(Duration::from_millis(2)))?;
+        *self.status.lock().unwrap() = Status {
+            host,
+            state: "calling".into(),
+            peer: addr.to_string(),
+            settings: request.clone(),
+            wired,
+            ..Default::default()
+        };
+        let start = Instant::now();
+        let mut b = [0; 1600];
+        let remote = if let Some(h) = incoming {
+            self.socket.send_to(&hello, addr)?;
+            h
+        } else {
+            let mut sent = None;
+            loop {
+                if start.elapsed().as_secs() > 10 {
+                    return Err(Error::Message("No response. Check that PrismDisplay is open on both devices and UDP 48972 is allowed.".into()));
+                }
+                if sent.is_none_or(|t: Instant| t.elapsed() > Duration::from_millis(350)) {
+                    self.socket.send_to(&hello, addr)?;
+                    sent = Some(Instant::now());
+                }
+                match self.actions.try_recv() {
+                    Ok(Action::Quit) => {
+                        self.quit = true;
+                        return Ok(());
+                    }
+                    Ok(Action::Stop) => return Ok(()),
+                    _ => {}
+                }
+                if let Ok((n, a)) = self.socket.recv_from(&mut b) {
+                    if a != addr {
+                        continue;
+                    }
+                    if let Ok(h) = serde_json::from_slice::<Hello>(&b[..n]) {
+                        if h.version == 1 && h.settings.is_none() {
+                            break h;
+                        }
+                    }
+                }
+            }
+        };
+        let mut settings = request.or(remote.settings).unwrap();
+        if settings.native {
+            let [w, h] = if host { remote.size } else { self.size };
+            settings.config.width = w.min(4096) & !1;
+            settings.config.height = h.min(4096) & !1;
+        }
+        if !settings.config.valid() {
+            return Err(Error::Message("Unsupported receiver size.".into()));
+        }
+        let cipher = offer.pair(remote.public, host, &serde_json::to_vec(&settings)?)?;
+        *self.status.lock().unwrap() = Status {
+            state: "pair".into(),
+            host,
+            peer: format!("{} · {}", remote.name, addr.ip()),
+            code: cipher.code.clone(),
+            settings: Some(settings.clone()),
+            wired,
+            ..Default::default()
+        };
+        let mut ch = Channel {
+            addr,
+            cipher,
+            seq: 0,
+            expect: 1,
+            inflight: BTreeMap::new(),
+            buffer: BTreeMap::new(),
+        };
+        let mut approved = false;
+        let mut accepted = false;
+        loop {
+            if start.elapsed().as_secs() > 60 {
+                return Err(Error::Message("Pairing timed out.".into()));
+            }
+            if let Ok(cmd) = self.actions.try_recv() {
+                match cmd {
+                    Action::Confirm => {
+                        approved = true;
+                        self.status.lock().unwrap().state = "waiting".into();
+                        ch.send(&self.socket, Control::Accept, true)?;
+                    }
+                    Action::Stop | Action::Quit => {
+                        self.quit = matches!(cmd, Action::Quit);
+                        ch.send(&self.socket, Control::Stop(String::new()), false)?;
+                        return Ok(());
+                    }
+                    _ => {}
+                }
+            }
+            ch.retry(&self.socket)?;
+            if let Ok((n, a)) = self.socket.recv_from(&mut b) {
+                if a != addr {
+                    continue;
+                }
+                if !host && b[0] == b'{' && serde_json::from_slice::<Hello>(&b[..n]).is_ok() {
+                    self.socket.send_to(&hello, addr)?;
+                    continue;
+                }
+                for c in ch.receive(&self.socket, &mut b[..n], &mut Jitter::default(), false) {
+                    match c {
+                        Control::Accept => accepted = true,
+                        Control::Stop(_) => return Ok(()),
+                        _ => {}
+                    }
+                }
+            }
+            if approved && accepted {
+                break;
+            }
+        }
+        self.status.lock().unwrap().state = "active".into();
+        let result = self.stream(host, settings, wired, &mut ch);
+        let msg = result
+            .as_ref()
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        for _ in 0..3 {
+            let _ = ch.send(&self.socket, Control::Stop(msg.clone()), false);
+        }
+        result
+    }
+    fn stream(
+        &mut self,
+        host: bool,
+        settings: Settings,
+        wired: bool,
+        ch: &mut Channel,
+    ) -> ResultOf<()> {
+        let dog = Watchdog::start();
+        let launch = self.launch.clone();
+        let key = Arc::new(AtomicBool::new(true));
+        let (input, events) = bounded(512);
+        let (send, outgoing) = bounded(3);
+        let (incoming, receive) = bounded(4);
+        let (timing, timings) = bounded(100);
+        let (pointer, pointers) = bounded(4);
+        let media = Media {
+            host,
+            settings: settings.clone(),
+            stopped: dog.stopped.clone(),
+            key: key.clone(),
+            input: events,
+            send,
+            receive,
+            timing,
+            pointer,
+        };
+        let mut last_position = [-1.; 2];
+        let mut last_pointer = Instant::now();
+        let worker = thread::spawn(move || launch(media));
+        let s = &self.socket;
+        let result = (|| {
+            let mut jitter = Jitter {
+                delay: if wired { 2 } else { 6 },
+                ..Default::default()
+            };
+            let start = Instant::now();
+            let mut ping = start;
+            let mut last = start;
+            let mut data = [0; 1600];
+            let mut id = 0;
+            let mut cache: VecDeque<(u32, Vec<Vec<u8>>)> = VecDeque::new();
+            let mut bytes = 0;
+            let mut count = 0;
+            let mut stats = TelemetryStats::default();
+            let mut last_key = start;
+            s.set_nonblocking(true)?;
+            loop {
+                if dog.stopped.load(Ordering::Acquire) {
+                    return Err(Error::Message(
+                        "Connection lost. The display has been released.".into(),
+                    ));
+                }
+                if worker.is_finished() {
+                    return Ok(());
+                }
+                let now = start.elapsed().as_micros() as u64;
+                if ping.elapsed() >= Duration::from_millis(240) {
+                    ch.send(s, Control::Ping(now), false)?;
+                    ping = Instant::now();
+                }
+                ch.retry(s)?;
+                for cmd in self.actions.try_iter() {
+                    match cmd {
+                        Action::Stop | Action::Quit => {
+                            self.quit = matches!(cmd, Action::Quit);
+                            return Ok(());
+                        }
+                        Action::Input(e) if !host && settings.control => {
+                            let reliable = !matches!(e, HidEvent::MouseMove { .. });
+                            ch.send(s, Control::Input(e), reliable)?;
+                        }
+                        Action::Change(c) if !host && c.valid() => {
+                            ch.send(s, Control::Change(c), true)?
+                        }
+                        _ => {}
+                    }
+                }
+                if host {
+                    if let Some(position) = pointers.try_iter().last() {
+                        if position != last_position
+                            || last_pointer.elapsed() >= Duration::from_millis(500)
+                        {
+                            ch.send(s, Control::Pointer(position), false)?;
+                            last_position = position;
+                            last_pointer = Instant::now();
+                        }
+                    }
+                    if let Ok(f) = outgoing.try_recv() {
+                        id += 1;
+                        count += 1;
+                        stats.encode_ms = f.encode_ms;
+                        let parts = video::split(&f, id, now);
+                        for part in &parts {
+                            bytes += s.send_to(&ch.cipher.seal(part), ch.addr)?;
+                        }
+                        cache.push_back((id, parts));
+                        if cache.len() > 8 {
+                            cache.pop_front();
+                        }
+                    }
+                } else {
+                    let (frame, nack) = jitter.poll();
+                    if let Some(f) = frame {
+                        if incoming.try_send(f).is_err() {
+                            jitter.request_key = true;
+                        }
+                    }
+                    if let Some((id, lost)) = nack {
+                        ch.send(s, Control::Nack(id, lost), false)?;
+                    }
+                    if jitter.request_key && last_key.elapsed() > Duration::from_millis(75) {
+                        ch.send(s, Control::Key, false)?;
+                        jitter.request_key = false;
+                        last_key = Instant::now();
+                    }
+                    for ms in timings.try_iter() {
+                        count += 1;
+                        stats.decode_ms = ms;
+                    }
+                }
+                if last.elapsed() >= Duration::from_secs(1) {
+                    let sec = last.elapsed().as_secs_f32();
+                    stats.fps = count as f32 / sec;
+                    stats.bitrate_mbps = bytes as f32 * 8. / sec / 1e6;
+                    if !host {
+                        stats.packet_loss_pct =
+                            100. * jitter.missing as f32 / jitter.slices.max(1) as f32;
+                        jitter.missing = 0;
+                        jitter.slices = 0;
+                    }
+                    stats.total_latency_ms =
+                        stats.encode_ms + stats.network_ms + stats.decode_ms + jitter.delay as f32;
+                    ch.send(s, Control::Stats(stats), false)?;
+                    if let Some(app) = &self.app {
+                        let _ = app.emit("telemetry-update", stats);
+                    }
+                    last = Instant::now();
+                    bytes = 0;
+                    count = 0;
+                }
+                if let Ok((n, addr)) = s.recv_from(&mut data) {
+                    if addr != ch.addr {
+                        continue;
+                    }
+                    if !host {
+                        bytes += n;
+                    }
+                    for control in ch.receive(s, &mut data[..n], &mut jitter, !host) {
+                        match control {
+                            Control::Stop(reason) => {
+                                return if reason.is_empty() {
+                                    Ok(())
+                                } else {
+                                    Err(Error::Message(reason))
+                                }
+                            }
+                            Control::Ping(t) => ch.send(s, Control::Pong(t), false)?,
+                            Control::Pong(t) => {
+                                dog.ack();
+                                stats.network_ms =
+                                    (start.elapsed().as_micros() as u64).saturating_sub(t) as f32
+                                        / 2000.;
+                            }
+                            Control::Nack(n, parts) if host => {
+                                if let Some((_, saved)) = cache.iter().find(|f| f.0 == n) {
+                                    for index in parts.into_iter().take(100) {
+                                        if let Some(p) = saved.get(index as usize) {
+                                            s.send_to(&ch.cipher.seal(p), ch.addr)?;
+                                        }
+                                    }
+                                }
+                            }
+                            Control::Key if host => key.store(true, Ordering::Release),
+                            Control::Pointer(p) if !host => {
+                                if let Some(app) = &self.app {
+                                    let _ = app.emit("desktop-pointer", p);
+                                }
+                            }
+                            Control::Input(e) if host && settings.control => {
+                                input.try_send(e).map_err(|_| {
+                                    Error::Message("Too many pending input events.".into())
+                                })?
+                            }
+                            Control::Stats(peer) => {
+                                if host {
+                                    stats.decode_ms = peer.decode_ms;
+                                    stats.packet_loss_pct = peer.packet_loss_pct
+                                } else {
+                                    stats.encode_ms = peer.encode_ms;
+                                }
+                            }
+                            Control::Change(cfg) if host && cfg.valid() => {
+                                if let Some(app) = &self.app {
+                                    let _ = app.emit("display-request", cfg);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                } else {
+                    thread::sleep(Duration::from_micros(350))
+                }
+            }
+        })();
+        let _ = s.set_nonblocking(false);
+        dog.stop();
+        drop(input);
+        worker
+            .join()
+            .map_err(|_| Error::Message("Media worker ended unexpectedly.".into()))??;
+        result
+    }
+}
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    fn wait(s: &Mutex<Status>, state: &str) {
+        let start = Instant::now();
+        loop {
+            let status = s.lock().unwrap();
+            if status.state == state {
+                break;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(3),
+                "expected {state}, got {} {}",
+                status.state,
+                status.error
+            );
+            drop(status);
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+    #[test]
+    fn pair_two_sockets() {
+        assert!(paired_transfer(None).is_none());
+    }
+
+    pub(crate) fn paired_transfer(frame: Option<&[u8]>) -> Option<Vec<u8>> {
+        let payload = frame.map(|f| Arc::new(f.to_vec()));
+        let (video_tx, video_rx) = bounded(1);
+        let (delivered, rx) = bounded(8);
+        let endpoint = || {
+            let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            socket2::SockRef::from(&socket)
+                .set_recv_buffer_size(4 << 20)
+                .unwrap();
+            let payload = payload.clone();
+            let video_tx = video_tx.clone();
+            let mut me = crate::discovery::local();
+            me.ip = "127.0.0.1".into();
+            me.port = socket.local_addr().unwrap().port();
+            let (tx, actions) = bounded(8);
+            let status = Arc::<Mutex<Status>>::default();
+            let delivered = delivered.clone();
+            let net = Network {
+                me: me.clone(),
+                socket,
+                size: [1920, 1080],
+                actions,
+                status: status.clone(),
+                app: None,
+                quit: false,
+                launch: Arc::new(move |m| {
+                    if let Some(bytes) = &payload {
+                        if m.host {
+                            m.send
+                                .send(Frame {
+                                    bytes: bytes.to_vec(),
+                                    key: true,
+                                    encode_ms: 0.,
+                                })
+                                .unwrap();
+                        } else {
+                            let packet = m.receive.recv_timeout(Duration::from_secs(2)).unwrap();
+                            video_tx.send(packet.bytes).unwrap();
+                        }
+                    }
+                    while !m.stopped.load(Ordering::Acquire) {
+                        if let Ok(e) = m.input.recv_timeout(Duration::from_millis(15)) {
+                            delivered.send(e).unwrap();
+                        }
+                    }
+                    Ok(())
+                }),
+            };
+            (me, tx, status, thread::spawn(|| net.run()))
+        };
+        let (_, a, sa, ha) = endpoint();
+        let (peer, b, sb, hb) = endpoint();
+        let config = DisplayConfig {
+            width: 1280,
+            height: 720,
+            hidpi: false,
+            mode: Mode::Extend,
+            refresh_rate: 60,
+            position: Position { x: 1, y: 0 },
+        };
+        a.send(Action::Connect(
+            peer,
+            Settings {
+                config,
+                control: true,
+                native: true,
+            },
+        ))
+        .unwrap();
+        wait(&sa, "pair");
+        wait(&sb, "pair");
+        assert_eq!(sa.lock().unwrap().code, sb.lock().unwrap().code);
+        a.send(Action::Confirm).unwrap();
+        wait(&sa, "waiting");
+        assert_eq!(sb.lock().unwrap().state, "pair");
+        b.send(Action::Confirm).unwrap();
+        wait(&sa, "active");
+        wait(&sb, "active");
+        let output = frame.map(|original| {
+            let reassembled = video_rx.recv_timeout(Duration::from_secs(3)).unwrap();
+            assert!(reassembled == original, "UDP frame corrupted");
+            reassembled
+        });
+        assert_eq!(
+            sa.lock().unwrap().settings.as_ref().unwrap().config.width,
+            1920
+        );
+        for down in [true, false] {
+            b.send(Action::Input(HidEvent::KeyEvent {
+                code: "ShiftLeft".into(),
+                down,
+            }))
+            .unwrap();
+        }
+        for down in [true, false] {
+            assert!(
+                matches!(rx.recv_timeout(Duration::from_secs(1)).unwrap(),HidEvent::KeyEvent{down:d,..} if d==down)
+            )
+        }
+        thread::sleep(Duration::from_millis(2200));
+        wait(&sa, "active");
+        wait(&sb, "active");
+        b.send(Action::Stop).unwrap();
+        wait(&sb, "idle");
+        wait(&sa, "idle");
+        a.send(Action::Quit).unwrap();
+        b.send(Action::Quit).unwrap();
+        ha.join().unwrap();
+        hb.join().unwrap();
+        output
+    }
+    #[test]
+    fn watchdog_expires() {
+        let w = Watchdog::start();
+        thread::sleep(Duration::from_millis(2150));
+        assert!(w.stopped.load(Ordering::Acquire));
+    }
+}
