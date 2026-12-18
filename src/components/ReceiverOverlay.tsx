@@ -17,6 +17,9 @@ export function ReceiverOverlay({
     [pin, lock] = useState(false),
     [requested, request] = useState(false);
   const timer = useRef<number>(0);
+  const buttons = useRef(
+    new Map<number, { button: number; x: number; y: number }>(),
+  );
   const [cursor, move] = useState([-1, -1]);
   const scale = Math.min(innerWidth / c.width, innerHeight / c.height);
   function wake() {
@@ -27,6 +30,12 @@ export function ReceiverOverlay({
   function send(event: HidEvent) {
     if (control) void invoke("hid", { event });
   }
+  function releaseButton(pointerId: number) {
+    const pressed = buttons.current.get(pointerId);
+    if (!pressed) return;
+    buttons.current.delete(pointerId);
+    send({ type: "MouseButton", ...pressed, down: false });
+  }
   useEffect(() => {
     wake();
     const unlisten = listen<number[]>("desktop-pointer", (e) =>
@@ -35,7 +44,7 @@ export function ReceiverOverlay({
     const keys = new Set<string>();
     const handle = (e: KeyboardEvent) => {
       if (
-        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof HTMLSelectElement && !keys.has(e.code)) ||
         !control ||
         (e.code === "KeyD" && e.shiftKey && (e.ctrlKey || e.metaKey))
       )
@@ -43,10 +52,11 @@ export function ReceiverOverlay({
       e.preventDefault();
       const down = e.type === "keydown";
       if (down) keys.add(e.code);
-      else keys.delete(e.code);
+      else if (!keys.delete(e.code)) return;
       send({ type: "KeyEvent", code: e.code, down });
     };
     const release = () => {
+      for (const id of buttons.current.keys()) releaseButton(id);
       for (const code of keys) send({ type: "KeyEvent", code, down: false });
       keys.clear();
     };
@@ -71,7 +81,17 @@ export function ReceiverOverlay({
       y =
         (e.clientY - (innerHeight - c.height * scale) / 2) / (c.height * scale);
     if (down !== false && (x < 0 || y < 0 || x > 1 || y > 1)) return;
-    if (down) e.currentTarget.setPointerCapture(e.pointerId);
+    if (down) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      buttons.current.set(e.pointerId, { button: e.button, x, y });
+    } else {
+      const pressed = buttons.current.get(e.pointerId);
+      if (pressed) Object.assign(pressed, { x, y });
+      if (down === false) {
+        releaseButton(e.pointerId);
+        return;
+      }
+    }
     send(
       down === undefined
         ? { type: "MouseMove", x, y }
@@ -108,6 +128,8 @@ export function ReceiverOverlay({
         onPointerMove={(e) => pointer(e)}
         onPointerDown={(e) => pointer(e, true)}
         onPointerUp={(e) => pointer(e, false)}
+        onPointerCancel={(e) => releaseButton(e.pointerId)}
+        onLostPointerCapture={(e) => releaseButton(e.pointerId)}
         onWheel={(e) =>
           send(
             e.ctrlKey

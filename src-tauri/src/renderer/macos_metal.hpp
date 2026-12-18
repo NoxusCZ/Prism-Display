@@ -42,11 +42,11 @@ extern "C" Surface *pd_surface(void *view, unsigned, unsigned) {
   }
 }
 extern "C" void *pd_device(Surface *s) { return (__bridge void *)s->device; }
-extern "C" bool pd_present(Surface *s, CVPixelBufferRef frame) {
+extern "C" int pd_present(Surface *s, CVPixelBufferRef frame) {
   @autoreleasepool {
     id<CAMetalDrawable> drawable = [s->layer nextDrawable];
     if (!drawable)
-      return true;
+      return 0;
     auto pixels = drawable.texture;
     CGRect output = CGRectMake(0, 0, pixels.width, pixels.height);
     CVMetalTextureRef luma = nullptr;
@@ -54,7 +54,7 @@ extern "C" bool pd_present(Surface *s, CVPixelBufferRef frame) {
             nullptr, s->cache, frame, nullptr, MTLPixelFormatR8Unorm, CVPixelBufferGetWidthOfPlane(frame, 0),
             CVPixelBufferGetHeightOfPlane(frame, 0), 0, &luma) != kCVReturnSuccess) {
       problem = "Metal could not import the decoded surface.";
-      return false;
+      return -1;
     }
     CIImage *img = [CIImage imageWithCVPixelBuffer:frame];
     auto size = img.extent.size;
@@ -70,7 +70,7 @@ extern "C" bool pd_present(Surface *s, CVPixelBufferRef frame) {
     [cmd presentDrawable:drawable];
     [cmd commit];
     CFRelease(luma);
-    return true;
+    return 1;
   }
 }
 extern "C" void pd_surface_free(Surface *s) { delete s; }

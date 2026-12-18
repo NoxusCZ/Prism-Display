@@ -33,11 +33,11 @@ struct Surface {
           "Attach GPU surface");
     factory->MakeWindowAssociation(view, DXGI_MWA_NO_ALT_ENTER);
   }
-  void draw(Decoded *video) {
+  bool draw(Decoded *video) {
     RECT r = {};
     GetClientRect(view, &r);
     if (!r.right || !r.bottom)
-      return;
+      return false;
     DXGI_SWAP_CHAIN_DESC1 d = {};
     chain->GetDesc1(&d);
     if (d.Width != UINT(r.right) || d.Height != UINT(r.bottom))
@@ -49,8 +49,10 @@ struct Surface {
     RECT target = {x, y, r.right - x, r.bottom - y};
     proc.convert(video->texture.Get(), video->slice, back.Get(), &target);
     auto hr = chain->Present(0, DXGI_PRESENT_DO_NOT_WAIT);
-    if (hr != DXGI_ERROR_WAS_STILL_DRAWING)
-      check(hr, "Present frame");
+    if (hr == DXGI_ERROR_WAS_STILL_DRAWING)
+      return false;
+    check(hr, "Present frame");
+    return true;
   }
 };
 extern "C" Surface *pd_surface(HWND view, unsigned w, unsigned h) {
@@ -64,36 +66,12 @@ extern "C" Surface *pd_surface(HWND view, unsigned w, unsigned h) {
   }
 }
 extern "C" ID3D11Device *pd_device(Surface *s) { return s->device.Get(); }
-extern "C" bool pd_present(Surface *s, Decoded *t) {
+extern "C" int pd_present(Surface *s, Decoded *t) {
   try {
-    s->draw(t);
-    return true;
+    return s->draw(t) ? 1 : 0;
   } catch (const exception &e) {
     problem = e.what();
-    return false;
+    return -1;
   }
 }
 extern "C" void pd_surface_free(Surface *s) { delete s; }
-extern "C" bool pd_smoke(const BYTE *data, int n) {
-  HWND wnd = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 640, 360, nullptr, nullptr,
-                             GetModuleHandleW(nullptr), nullptr);
-  bool ok = false;
-  try {
-    Surface s;
-    s.open(wnd, 1920, 1080);
-    Decoder d;
-    d.open(s.device.Get(), 60);
-    for (int i = 0; i < 5; i++) {
-      if (d.decode(data, n)) {
-        s.draw(&d.frame);
-        ok = true;
-      }
-    }
-    if (!ok)
-      problem = "No GPU frames decoded";
-  } catch (const exception &e) {
-    problem = e.what();
-  }
-  DestroyWindow(wnd);
-  return ok;
-}

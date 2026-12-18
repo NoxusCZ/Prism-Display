@@ -2,6 +2,13 @@
 
 PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 network. The computer that starts the connection shares its screen. The other computer receives the video in a fullscreen window. Both run the same app.
 
+## Install the preview
+
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.0) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+
+- **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
+- **macOS 14+** — In **About This Mac**, check for Apple silicon (`aarch64.dmg`) or Intel (`x64.dmg`). Open the matching disk image, drag PrismDisplay to Applications, eject the disk image and launch the app from Applications.
+
 ## First connection
 
 1. Open PrismDisplay on both computers. Connect them to a trusted LAN or an existing USB Ethernet or Thunderbolt network bridge. A charging cable alone does not provide a network.
@@ -77,4 +84,13 @@ An opt-in test captures one real desktop frame in memory, sends encrypted packet
 cargo test --manifest-path src-tauri/Cargo.toml --release --lib local_encode -- --ignored
 ```
 
-Windows x64 was built and checked locally. Before distributing, verify the macOS build, Mac permissions, Windows driver compatibility, and live two-computer playback in both directions. Check display removal on disconnect and on loss of the peer, sustained 60/120 Hz, and input release after focus changes. The two-second watchdog signals shutdown. Driver and OS teardown can take additional time. No sustained latency or frame-rate guarantee has been established.
+For a longer **Windows Mirror** test, use PowerShell on an interactive desktop. This captures your desktop in memory and sends video only over encrypted localhost sockets. Keep the desktop moving. A static desktop may produce no new frames. Set the duration per preset from 6 to 600 seconds. The six cases cover 1080p, 1440p and 2160p at 60 and 120 Hz.
+
+```powershell
+$env:PRISM_TEST_SECONDS = '30'
+cargo test --manifest-path src-tauri/Cargo.toml --release --locked --lib windows_stream_matrix -- --ignored --nocapture
+```
+
+The test checks pairing, continued traffic and presentation to a hidden window. It does not measure screen-to-screen delay. The [release workflow](.github/workflows/desktop.yml) runs the non-capture tests, installs and removes the Windows build, verifies and mounts both Mac images, and checks startup on each system.
+
+Before a stable release, verify Mac permissions, Windows driver compatibility and live two-computer playback in both directions. Check display removal on disconnect and on loss of the peer, sustained 60/120 Hz, and input release after focus changes. The two-second watchdog signals shutdown. Driver and OS teardown can take additional time.

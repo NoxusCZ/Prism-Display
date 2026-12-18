@@ -80,8 +80,13 @@ fn nonce(n: u64) -> Nonce {
 }
 impl Cipher {
     pub fn seal(&mut self, bytes: &[u8]) -> Vec<u8> {
-        self.sent += 1;
         let mut data = Vec::with_capacity(bytes.len() + 24);
+        self.seal_into(bytes, &mut data);
+        data
+    }
+    pub fn seal_into(&mut self, bytes: &[u8], data: &mut Vec<u8>) {
+        self.sent += 1;
+        data.clear();
         data.extend(self.sent.to_be_bytes());
         data.extend(bytes);
         let tag = self
@@ -89,7 +94,6 @@ impl Cipher {
             .seal_in_place_separate_tag(nonce(self.sent), Aad::empty(), &mut data[8..])
             .unwrap();
         data.extend(tag.as_ref());
-        data
     }
     pub fn open<'a>(&mut self, data: &'a mut [u8]) -> Option<&'a [u8]> {
         if data.len() < 25 {
@@ -119,9 +123,20 @@ fn private_session() {
     assert_eq!(tx.code, rx.code);
     let mut data = tx.seal(b"abc");
     let mut copy = data.clone();
+    let mut replay = data.clone();
     data[9] ^= 1;
     assert!(rx.open(&mut data).is_none());
     assert_eq!(rx.open(&mut copy), Some(b"abc".as_slice()));
-    assert!(rx.open(&mut tx.seal(b"a")).is_some());
-    assert!(rx.open(&mut copy).is_none());
+    let mut early = tx.seal(b"a");
+    let mut late = tx.seal(b"b");
+    assert_eq!(rx.open(&mut late), Some(b"b".as_slice()));
+    assert_eq!(rx.open(&mut early), Some(b"a".as_slice()));
+    assert!(rx.open(&mut replay).is_none());
+    let mut stale = tx.seal(b"old");
+    let mut packet = Vec::with_capacity(1200);
+    for i in 0u32..2048 {
+        tx.seal_into(&i.to_be_bytes(), &mut packet);
+        assert_eq!(rx.open(&mut packet), Some(i.to_be_bytes().as_slice()));
+    }
+    assert!(rx.open(&mut stale).is_none());
 }

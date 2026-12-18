@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/desktop.yml'
       - 'src/**'
+      - 'tests/**'
       - 'src-tauri/**'
       - 'public/**'
       - 'package*.json'
@@ -52,10 +53,11 @@ jobs:
           rustup toolchain install stable --profile minimal --component rustfmt,clippy
           rustup default stable
       - run: npm ci
+      - run: node --test tests/ipc.test.mjs
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib
       - run: cargo clippy --locked --release --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-      - name: Package Windows and check installer
+      - name: Package Windows, install, launch and uninstall
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -65,9 +67,25 @@ jobs:
           if ($files.Count -ne 1) { throw 'Expected one installer' }
           7z t $files[0].FullName
           if ($LASTEXITCODE) { exit 1 }
+          $root = Join-Path $env:RUNNER_TEMP 'PrismDisplayInstallTest'
+          if (Test-Path -LiteralPath $root) { throw 'Expected a fresh install directory' }
+          $install = Start-Process -FilePath $files[0].FullName -ArgumentList '/S',"/D=$root" -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode) { throw "Install failed ($($install.ExitCode))" }
+          $exe = Join-Path $root 'prism-display.exe'
+          $expected = (Get-FileHash src-tauri/target/release/prism-display.exe).Hash
+          if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) { throw 'Executable mismatch' }
+          $app = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+          if ($app.WaitForExit(5000)) { throw "App exited at startup ($($app.ExitCode))" }
+          $null = $app.CloseMainWindow()
+          if (!$app.WaitForExit(5000)) {
+            $app.Kill()
+            $app.WaitForExit()
+          }
+          $remove = Start-Process -FilePath (Join-Path $root 'uninstall.exe') -ArgumentList '/S',"_?=$root" -WindowStyle Hidden -PassThru -Wait
+          if ($remove.ExitCode -or (Test-Path -LiteralPath $exe)) { throw 'Uninstall failed' }
           New-Item -ItemType Directory -Path packages
           Copy-Item -LiteralPath $files[0].FullName -Destination packages/
-      - name: Package macOS, validate and mount the disk image
+      - name: Package macOS, verify, mount, copy and launch
         if: runner.os == 'macOS'
         shell: bash
         run: |
@@ -85,6 +103,17 @@ jobs:
           binary=$(plutil -extract CFBundleExecutable raw "$app/Info.plist")
           test -x "$app/MacOS/$binary"
           lipo "$app/MacOS/$binary" -verify_arch "$(uname -m)"
+          installed="$RUNNER_TEMP/PrismDisplay.app"
+          ditto "$mountpoint/PrismDisplay.app" "$installed"
+          "$installed/Contents/MacOS/$binary" >"$RUNNER_TEMP/prism.log" 2>&1 &
+          pid=$!
+          sleep 5
+          if ! kill -0 "$pid" 2>/dev/null; then
+            tail -30 "$RUNNER_TEMP/prism.log"
+            exit 1
+          fi
+          kill -TERM "$pid"
+          wait "$pid" || true
           mkdir packages
           cp "$dmg" packages/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

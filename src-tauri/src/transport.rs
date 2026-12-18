@@ -172,6 +172,8 @@ pub struct Network {
     launch: Launch,
     app: Option<AppHandle>,
     quit: bool,
+    #[cfg(test)]
+    measurements: Option<Sender<TelemetryStats>>,
 }
 impl Network {
     pub fn bind(
@@ -194,6 +196,8 @@ impl Network {
             app: Some(app),
             launch,
             quit: false,
+            #[cfg(test)]
+            measurements: None,
         })
     }
     pub fn run(mut self) {
@@ -445,6 +449,7 @@ impl Network {
             let mut data = [0; 1600];
             let mut id = 0;
             let mut cache: VecDeque<(u32, Vec<Vec<u8>>)> = VecDeque::new();
+            let mut datagram = Vec::with_capacity(1200);
             let mut bytes = 0;
             let mut count = 0;
             let mut stats = TelemetryStats::default();
@@ -497,7 +502,8 @@ impl Network {
                         stats.encode_ms = f.encode_ms;
                         let parts = video::split(&f, id, now);
                         for part in &parts {
-                            bytes += s.send_to(&ch.cipher.seal(part), ch.addr)?;
+                            ch.cipher.seal_into(part, &mut datagram);
+                            bytes += s.send_to(&datagram, ch.addr)?;
                         }
                         cache.push_back((id, parts));
                         if cache.len() > 8 {
@@ -508,7 +514,7 @@ impl Network {
                     let (frame, nack) = jitter.poll();
                     if let Some(f) = frame {
                         if incoming.try_send(f).is_err() {
-                            jitter.request_key = true;
+                            jitter.invalidate();
                         }
                     }
                     if let Some((id, lost)) = nack {
@@ -537,6 +543,10 @@ impl Network {
                     stats.total_latency_ms =
                         stats.encode_ms + stats.network_ms + stats.decode_ms + jitter.delay as f32;
                     ch.send(s, Control::Stats(stats), false)?;
+                    #[cfg(test)]
+                    if let Some(sink) = &self.measurements {
+                        let _ = sink.try_send(stats);
+                    }
                     if let Some(app) = &self.app {
                         let _ = app.emit("telemetry-update", stats);
                     }
@@ -571,7 +581,8 @@ impl Network {
                                 if let Some((_, saved)) = cache.iter().find(|f| f.0 == n) {
                                     for index in parts.into_iter().take(100) {
                                         if let Some(p) = saved.get(index as usize) {
-                                            s.send_to(&ch.cipher.seal(p), ch.addr)?;
+                                            ch.cipher.seal_into(p, &mut datagram);
+                                            bytes += s.send_to(&datagram, ch.addr)?;
                                         }
                                     }
                                 }
@@ -639,18 +650,22 @@ pub(crate) mod tests {
     }
     #[test]
     fn pair_two_sockets() {
-        assert!(paired_transfer(None).is_none());
+        assert!(paired_transfer(None, true).is_none());
     }
 
-    pub(crate) fn paired_transfer(frame: Option<&[u8]>) -> Option<Vec<u8>> {
+    #[test]
+    fn view_only_blocks_input() {
+        assert!(paired_transfer(None, false).is_none());
+    }
+
+    pub(crate) fn paired_transfer(frame: Option<&[u8]>, control: bool) -> Option<Vec<u8>> {
         let payload = frame.map(|f| Arc::new(f.to_vec()));
         let (video_tx, video_rx) = bounded(1);
         let (delivered, rx) = bounded(8);
         let endpoint = || {
             let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-            socket2::SockRef::from(&socket)
-                .set_recv_buffer_size(4 << 20)
-                .unwrap();
+            // macOS may cap the permitted UDP buffer below our preferred size.
+            let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 << 20);
             let payload = payload.clone();
             let video_tx = video_tx.clone();
             let mut me = crate::discovery::local();
@@ -667,6 +682,7 @@ pub(crate) mod tests {
                 status: status.clone(),
                 app: None,
                 quit: false,
+                measurements: None,
                 launch: Arc::new(move |m| {
                     if let Some(bytes) = &payload {
                         if m.host {
@@ -706,7 +722,7 @@ pub(crate) mod tests {
             peer,
             Settings {
                 config,
-                control: true,
+                control,
                 native: true,
             },
         ))
@@ -736,10 +752,17 @@ pub(crate) mod tests {
             }))
             .unwrap();
         }
-        for down in [true, false] {
-            assert!(
-                matches!(rx.recv_timeout(Duration::from_secs(1)).unwrap(),HidEvent::KeyEvent{down:d,..} if d==down)
-            )
+        if control {
+            for down in [true, false] {
+                assert!(
+                    matches!(rx.recv_timeout(Duration::from_secs(1)).unwrap(),HidEvent::KeyEvent{down:d,..} if d==down)
+                )
+            }
+        } else {
+            assert!(matches!(
+                rx.recv_timeout(Duration::from_millis(300)),
+                Err(crossbeam_channel::RecvTimeoutError::Timeout)
+            ));
         }
         thread::sleep(Duration::from_millis(2200));
         wait(&sa, "active");
@@ -758,5 +781,109 @@ pub(crate) mod tests {
         let w = Watchdog::start();
         thread::sleep(Duration::from_millis(2150));
         assert!(w.stopped.load(Ordering::Acquire));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "Captures the interactive Windows desktop using local sockets only for all six presets."]
+    fn windows_stream_matrix() {
+        let seconds = std::env::var("PRISM_TEST_SECONDS")
+            .map(|v| {
+                v.parse::<usize>()
+                    .expect("PRISM_TEST_SECONDS must be an integer")
+            })
+            .unwrap_or(6)
+            .clamp(6, 600);
+        for (width, height) in [(1920, 1080), (2560, 1440), (3840, 2160)] {
+            for refresh_rate in [60, 120] {
+                let config = DisplayConfig {
+                    width,
+                    height,
+                    refresh_rate,
+                    hidpi: false,
+                    mode: Mode::Mirror,
+                    position: Position { x: 1, y: 0 },
+                };
+                let endpoint = || {
+                    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+                    let options = socket2::SockRef::from(&socket);
+                    options.set_recv_buffer_size(4 << 20).unwrap();
+                    options.set_send_buffer_size(2 << 20).unwrap();
+                    let mut me = crate::discovery::local();
+                    me.ip = Ipv4Addr::LOCALHOST.to_string();
+                    me.port = socket.local_addr().unwrap().port();
+                    let (tx, actions) = bounded(8);
+                    let (sink, samples) = bounded(seconds + 2);
+                    let status = Arc::<Mutex<Status>>::default();
+                    let net = Network {
+                        me: me.clone(),
+                        socket,
+                        size: [width, height],
+                        status: status.clone(),
+                        actions,
+                        app: None,
+                        quit: false,
+                        measurements: Some(sink),
+                        launch: Arc::new(move |m| {
+                            assert!(!m.settings.control);
+                            if m.host {
+                                crate::media::share(m)
+                            } else {
+                                let (_window, surface) =
+                                    crate::renderer::TestWindow::hidden(width, height);
+                                crate::media::present_stream(m, surface)
+                            }
+                        }),
+                    };
+                    (me, tx, status, samples, thread::spawn(|| net.run()))
+                };
+                let (_, a, sa, host_stats, ha) = endpoint();
+                let (peer, b, sb, rx_stats, hb) = endpoint();
+                a.send(Action::Connect(
+                    peer,
+                    Settings {
+                        config,
+                        control: false,
+                        native: false,
+                    },
+                ))
+                .unwrap();
+                wait(&sa, "pair");
+                wait(&sb, "pair");
+                assert_eq!(sa.lock().unwrap().code, sb.lock().unwrap().code);
+                a.send(Action::Confirm).unwrap();
+                b.send(Action::Confirm).unwrap();
+                let mut out = Vec::new();
+                for _ in 0..seconds {
+                    let Ok(stats) = rx_stats.recv_timeout(Duration::from_secs(3)) else {
+                        break;
+                    };
+                    out.push(stats);
+                }
+                let sent: Vec<_> = host_stats.try_iter().collect();
+                let host = sa.lock().unwrap().clone();
+                let receiver = sb.lock().unwrap().clone();
+                b.send(Action::Quit).unwrap();
+                a.send(Action::Quit).unwrap();
+                ha.join().unwrap();
+                hb.join().unwrap();
+                println!(
+                    "{width}x{height} @ {refresh_rate} Hz | host {} {} | receiver {} {}",
+                    host.state, host.error, receiver.state, receiver.error
+                );
+                assert_eq!(out.len(), seconds);
+                assert!(sent.len() >= seconds - 1);
+                let fps = out.iter().map(|s| s.fps).sum::<f32>() / out.len() as f32;
+                let avg = |f: fn(&TelemetryStats) -> f32| {
+                    out[1..].iter().map(f).sum::<f32>() / (seconds - 1) as f32
+                };
+                let mut rates: Vec<_> = out.iter().map(|s| s.fps).collect();
+                rates.sort_by(f32::total_cmp);
+                println!("receiver {fps:.2} fps (min {:.2}, max {:.2}) | sampled encode {:.2} ms | sampled decode {:.2} ms | loss {:.3}% | {:.2} Mbps",rates[0],rates[seconds - 1],avg(|s|s.encode_ms),avg(|s|s.decode_ms),avg(|s|s.packet_loss_pct),avg(|s|s.bitrate_mbps));
+                assert_eq!(host.state, "active");
+                assert_eq!(receiver.state, "active");
+                assert!(out[1..].iter().all(|s| s.fps > 0. && s.bitrate_mbps > 0.));
+            }
+        }
     }
 }

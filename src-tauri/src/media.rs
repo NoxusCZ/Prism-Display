@@ -35,7 +35,18 @@ pub fn run(media: Media, window: &WebviewWindow) -> ResultOf<()> {
     effects(window);
     outcome
 }
-fn share(m: Media) -> ResultOf<()> {
+// Both encoders emit Annex B streams. Hardware may delay a keyframe request,
+// so label the first coded slice from the actual output.
+fn is_idr(bytes: &[u8]) -> bool {
+    bytes
+        .windows(4)
+        .filter(|s| s[..3] == [0, 0, 1])
+        .map(|s| s[3] & 31)
+        .find(|kind| (1..=5).contains(kind))
+        == Some(5)
+}
+
+pub(crate) fn share(m: Media) -> ResultOf<()> {
     let config = m.settings.config;
     let mut display = Display::mount(config)?;
     let mut input = Input::new(display.bounds());
@@ -50,11 +61,14 @@ fn share(m: Media) -> ResultOf<()> {
             }
         }
         if let Some(wait) = due.checked_duration_since(Instant::now()) {
-            if let Ok(evt) = m.input.recv_timeout(wait) {
-                if m.settings.control {
-                    input.handle(evt)
-                }
-            }
+            // Channel timeout waits can round up to a whole scheduler tick on
+            // Windows. Rust's sleep uses a high resolution timer there. Bound
+            // waits during remote control to keep pointer processing responsive.
+            std::thread::sleep(if m.settings.control {
+                wait.min(Duration::from_millis(2))
+            } else {
+                wait
+            });
             continue;
         }
         let Some(texture) = display.acquire(4)? else {
@@ -63,12 +77,22 @@ fn share(m: Media) -> ResultOf<()> {
         #[cfg(windows)]
         let _ = m.pointer.try_send(display.pointer());
         let start = Instant::now();
-        due = start + interval;
+        // Keep a fixed cadence across small wake-up delays. After a static
+        // interval restart the clock instead of trying to catch up in bursts.
+        due = if start >= due + interval {
+            start + interval
+        } else {
+            due + interval
+        };
         let key = m.key.swap(false, Ordering::AcqRel) || index % config.refresh_rate == 0;
         let bytes = unsafe { encoder.encode(texture, key) }?;
         if bytes.is_empty() {
+            if key {
+                m.key.store(true, Ordering::Release);
+            }
             continue;
         }
+        let key = is_idr(&bytes);
         index += 1;
         if m.send
             .try_send(Frame {
@@ -85,24 +109,33 @@ fn share(m: Media) -> ResultOf<()> {
 }
 fn receive(m: Media, window: &WebviewWindow) -> ResultOf<()> {
     let c = m.settings.config;
-    let mut surface = Surface::attach(window, c.width, c.height)?;
-    let mut decoder = Decoder::create(&surface, c.refresh_rate)?;
+    let surface = Surface::attach(window, c.width, c.height)?;
+    present_stream(m, surface)
+}
+pub(crate) fn present_stream(m: Media, mut surface: Surface) -> ResultOf<()> {
+    let mut decoder = Decoder::create(&surface, m.settings.config.refresh_rate)?;
     while !m.stopped.load(Ordering::Acquire) {
         let Ok(frame) = m.receive.recv_timeout(Duration::from_millis(25)) else {
             continue;
         };
         let start = Instant::now();
         if let Some(texture) = decoder.decode(&frame.bytes)? {
-            unsafe {
-                surface.present(texture)?;
+            if unsafe { surface.present(texture)? } {
+                let _ = m.timing.try_send(start.elapsed().as_secs_f32() * 1000.);
             }
-            let _ = m.timing.try_send(start.elapsed().as_secs_f32() * 1000.);
         }
     }
     Ok(())
 }
 
-#[cfg(test)]
+#[test]
+fn distinguish_idr_from_parameter_sets_and_delta_frames() {
+    assert!(!is_idr(&[]));
+    assert!(!is_idr(&[0, 0, 1, 0x67, 0, 0, 0, 1, 0x68]));
+    assert!(!is_idr(&[0, 0, 1, 0x41, 0, 0, 1, 0x65]));
+    assert!(is_idr(&[0, 0, 1, 0x67, 0, 0, 0, 1, 0x65]));
+}
+
 #[test]
 #[ignore = "Requires an interactive desktop. Sends one encrypted frame over loopback only."]
 fn local_encode() {
@@ -119,7 +152,8 @@ fn local_encode() {
     let mut encoder = Encoder::create(&d).unwrap();
     let frame = d.acquire(1500).unwrap().expect("No desktop frame");
     let bytes = unsafe { encoder.encode(frame, true) }.unwrap();
-    let bytes = crate::transport::tests::paired_transfer(Some(&bytes)).unwrap();
+    assert!(is_idr(&bytes));
+    let bytes = crate::transport::tests::paired_transfer(Some(&bytes), true).unwrap();
     assert!(
         bytes
             .windows(4)
@@ -127,14 +161,15 @@ fn local_encode() {
         "Expected H.264 parameter sets"
     );
     #[cfg(windows)]
-    unsafe {
-        extern "C" {
-            fn pd_smoke(data: *const u8, len: i32) -> bool;
+    {
+        let (_window, mut surface) = crate::renderer::TestWindow::hidden(1920, 1080);
+        let mut decoder = Decoder::create(&surface, 60).unwrap();
+        let mut displayed = 0;
+        for _ in 0..5 {
+            if let Some(frame) = decoder.decode(&bytes).unwrap() {
+                displayed += u32::from(unsafe { surface.present(frame) }.unwrap());
+            }
         }
-        assert!(
-            pd_smoke(bytes.as_ptr(), bytes.len() as i32),
-            "{:?}",
-            crate::display::failure()
-        );
+        assert!(displayed > 0, "No GPU frames decoded");
     }
 }

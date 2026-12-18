@@ -10,10 +10,11 @@
   <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-8266e8?style=flat-square">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-3286c9?style=flat-square">
   <img alt="In development" src="https://img.shields.io/badge/status-in%20development-c88d28?style=flat-square">
-  <a href="[https://polyformproject.org/licenses/noncommercial/1.0.0/](https://polyformproject.org/licenses/noncommercial/1.0.0)"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-636675?style=flat-square"></a>
+  <a href="https://polyformproject.org/licenses/noncommercial/1.0.0"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-636675?style=flat-square"></a>
 </p>
 
 <p align="center">
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.0"><strong>Download v0.1.0 preview</strong></a> ·
   <a href="#install-on-windows">Windows</a> ·
   <a href="#install-on-macos">macOS</a> ·
   <a href="#connect-two-computers">First connection</a> ·
@@ -31,13 +32,13 @@ PrismDisplay streams a desktop directly between two computers on a local network
 | **Mirror** | The receiver shows a copy of the sender’s primary screen. | Show someone a presentation or check your first connection. |
 
 > [!IMPORTANT]
-> **Development build · v0.1.0** — Windows x64 passed a local test covering capture, encrypted video transfer, decoding and presentation. The macOS build, Windows virtual display driver integration and streaming between two physical computers still need verification. The refresh rates below are targets.
+> **Preview · v0.1.0** — Windows Mirror passed local capture, encrypted video transfer, decoding and presentation tests. The [build workflow](.github/workflows/desktop.yml) checks Windows x64 and both Mac architectures. Live Mac capture, virtual display integration and streaming between physical computers still need verification. Refresh rates are targets.
 
 ## Before you install
 
 - Put both computers on the same trusted IPv4 network. Use Wi-Fi or Ethernet. USB-C or Thunderbolt needs an active network bridge with an IP address on each end.
 - Start with **Mirror · 1920 × 1080 · 60 Hz**. Only a Windows **sender** using **Extend** needs the separate virtual display driver.
-- **Starting from GitHub?** Expand the build instructions for your system below. The repository contains source code. If you already have a trusted installer, you can skip the build tools.
+- **[Download the preview](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.0)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
 
 ## Install on Windows
 
@@ -70,7 +71,7 @@ Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`.
 
 **macOS 14 or later** with Metal. The Mac implementation is experimental.
 
-**With a disk image** — Open the `.dmg`, drag **PrismDisplay** into **Applications**, eject the disk image and launch the app from Applications.
+**With a disk image** — Check **Apple menu → About This Mac**. Download the `aarch64.dmg` for Apple silicon or the `x64.dmg` for Intel. Open the image, drag **PrismDisplay** into **Applications**, eject the disk image and launch the app from Applications.
 
 <details>
 <summary><strong>Build the Mac app and disk image from source</strong></summary>
@@ -271,13 +272,13 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --release --all-targets -- -D 
 cargo test --manifest-path src-tauri/Cargo.toml --release --lib
 ```
 
-The default tests cover packet layout, pairing, replay rejection, loss recovery, input mapping and watchdog behavior. The optional test below **captures one real desktop frame** and sends it between encrypted localhost sockets. On Windows it also decodes the received frame and presents it to a hidden Direct3D window. The frame stays in memory.
+The default tests cover packet layout, pairing, view-only restrictions, replay rejection, a 1,000-frame loss and reordering test, keyframe recovery, input mapping and the watchdog. Use `node --test tests/ipc.test.mjs` with Node 24 to check UI defaults and the packet reader. The optional test below **captures one real desktop frame** and sends it between encrypted localhost sockets. On Windows it also decodes the received frame and presents it to a hidden Direct3D window. The frame stays in memory.
 
 ```sh
 cargo test --manifest-path src-tauri/Cargo.toml --release --lib local_encode -- --ignored
 ```
 
-For a two-computer check, start in Mirror, switch to Extend after disconnecting, drag a window onto the extra display, then disconnect the receiver. Confirm the sender removes the virtual display and that the receiver leaves fullscreen.
+To exercise all six presets on Windows, see the [extended test instructions](SETUP.md#verification). For a two-computer check, start in Mirror, switch to Extend after disconnecting, drag a window onto the extra display, then disconnect the receiver. Confirm the sender removes the virtual display and that the receiver leaves fullscreen.
 
 ## Troubleshooting
 
