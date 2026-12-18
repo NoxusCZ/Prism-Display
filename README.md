@@ -3,9 +3,11 @@
 **A Rust-powered display-extension utility exclusively for Windows and macOS.**  
 Turn your MacBook into a true, low-latency extended monitor for your Windows PC—drag windows seamlessly across the boundary as if both displays were plugged into the same GPU.
 
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D4?style=flat-square)](#)
-[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange?style=flat-square&logo=rust)](#)
-[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](#license)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-blue?style=flat-square)
+![Language](https://img.shields.io/badge/built%20with-Rust-orange?style=flat-square)
+[![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-lightgrey?style=flat-square)](https://polyformproject.org/licenses/noncommercial/1.0.0)
+![Status](https://img.shields.io/badge/status-in%20development-yellow?style=flat-square)
+
 
 
 ## Overview
