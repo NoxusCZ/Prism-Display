@@ -182,12 +182,17 @@ try {
     "explicit pairing confirmation, leading zero, waiting and cancellation",
   );
   session.state = "active";
+    session.awake = true;
   await wait(330);
+    assert.match(q(".pill").textContent, /Keep awake on/);
   assert.match(q("h1").textContent, /Mirroring/);
   assert(q('[title="Display settings"]').disabled);
   check("active host and locked settings");
   session.host = false;
+    session.awake = false;
   await wait(340);
+    assert.match(q(".hud .pill").textContent, /Keep awake retrying/);
+    check("sender and receiver display local sleep prevention status");
   key("keydown");
   pointer("pointerdown");
   pointer("pointermove");

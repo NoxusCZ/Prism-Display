@@ -22,6 +22,24 @@ extern "C" IOReturn pd_prevent_display_sleep(IOPMAssertionID *idOut) {
                                      kIOPMAssertionLevelOn,
                                      CFSTR("PrismDisplay active screen sharing"), idOut);
 }
+extern "C" bool pd_display_request_active(IOPMAssertionID assertion) {
+  CFDictionaryRef properties = IOPMAssertionCopyProperties(assertion);
+  if (!properties)
+    return false;
+  auto level = static_cast<CFNumberRef>(CFDictionaryGetValue(properties, kIOPMAssertionLevelKey));
+  int value = 0;
+  bool active = level && CFGetTypeID(level) == CFNumberGetTypeID() &&
+                CFNumberGetValue(level, kCFNumberIntType, &value) && value == kIOPMAssertionLevelOn;
+  CFRelease(properties);
+  return active;
+}
+extern "C" IOReturn pd_refresh_playback(IOPMAssertionID *activity) {
+  // Do not turn a sleeping panel back on. macOS owns the lock and sleep policy.
+  if (CGDisplayIsAsleep(CGMainDisplayID()))
+    return kIOReturnSuccess;
+  return IOPMAssertionDeclareUserActivity(CFSTR("PrismDisplay active playback"),
+                                         kIOPMUserActiveLocal, activity);
+}
 @interface PDDescriptor : NSObject
 @property unsigned vendorID;
 @property unsigned productID;

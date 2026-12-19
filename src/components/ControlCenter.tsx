@@ -112,7 +112,7 @@ export function ControlCenter({
           <section className="active center">
             <MonitorUp size={36} />
             <h2>Connected to {session.peer.split(" · ")[0]}</h2>
-            <TelemetryPill wired={session.wired} />
+            <TelemetryPill wired={session.wired} awake={session.awake} />
             <p>
               {session.settings?.control
                 ? "Keyboard and mouse control enabled"

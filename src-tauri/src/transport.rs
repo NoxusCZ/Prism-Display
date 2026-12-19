@@ -32,6 +32,10 @@ pub struct Settings {
 }
 #[derive(Serialize, Default, Clone)]
 pub struct Status {
+    pub awake: Option<bool>,
+    #[cfg(test)]
+    #[serde(skip)]
+    pub power_checks: usize,
     pub state: String,
     pub host: bool,
     pub peer: String,
@@ -528,13 +532,13 @@ impl Network {
         let result = (|| {
             // Both peers enter here only after mutual approval. Release before
             // joining the media worker, even on a timeout or transport error.
-            #[cfg(target_os = "macos")]
-            let _awake = crate::display::DisplayAwake::acquire();
+            let mut awake = crate::display::DisplayAwake::default();
             let mut jitter = Jitter {
                 delay: if wired { 1 } else { 2 },
                 ..Default::default()
             };
             let start = Instant::now();
+            let mut power_check = start;
             let mut ping = start;
             let mut last = start;
             let mut data = [0; 1600];
@@ -560,6 +564,16 @@ impl Network {
                     return Ok(());
                 }
                 let now = start.elapsed().as_micros() as u64;
+                if Instant::now() >= power_check {
+                    let ok = awake.refresh();
+                    let mut status = self.status.lock().unwrap();
+                    status.awake = Some(ok);
+                    #[cfg(test)]
+                    {
+                        status.power_checks += 1;
+                    }
+                    power_check = Instant::now() + Duration::from_secs(10);
+                }
                 if ping.elapsed() >= Duration::from_millis(240) {
                     ch.send(s, Control::Ping(now), false)?;
                     ping = Instant::now();
@@ -872,17 +886,27 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn paired_transfer(frame: Option<&[u8]>, control: bool) -> Option<Vec<u8>> {
-        transfer(frame, control, false)
+        transfer(frame, control, false, false)
     }
     #[test]
     fn direct_ip_falls_back_to_tcp_when_udp_is_silent() {
         let bytes = vec![77; 64512];
         assert_eq!(
-            transfer(Some(&bytes), false, true).unwrap().len(),
+            transfer(Some(&bytes), false, true, false).unwrap().len(),
             bytes.len()
         );
     }
-    fn transfer(frame: Option<&[u8]>, control: bool, tcp: bool) -> Option<Vec<u8>> {
+    #[test]
+    fn idle_session_renews_power_on_both_peers() {
+        transfer(None, false, false, true);
+    }
+
+    fn transfer(
+        frame: Option<&[u8]>,
+        control: bool,
+        tcp: bool,
+        idle_test: bool,
+    ) -> Option<Vec<u8>> {
         let silent = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let payload = frame.map(|f| Arc::new(f.to_vec()));
         let (video_tx, video_rx) = bounded(1);
@@ -966,6 +990,8 @@ pub(crate) mod tests {
         a.send(Action::Confirm).unwrap();
         wait(&sa, "waiting");
         assert_eq!(sb.lock().unwrap().state, "pair");
+        assert_eq!(sa.lock().unwrap().awake, None);
+        assert_eq!(sb.lock().unwrap().awake, None);
         b.send(Action::Confirm).unwrap();
         wait(&sa, "active");
         wait(&sb, "active");
@@ -978,6 +1004,19 @@ pub(crate) mod tests {
             sa.lock().unwrap().settings.as_ref().unwrap().config.width,
             1920
         );
+        if idle_test {
+            for _ in 0..13 {
+                thread::sleep(Duration::from_secs(5));
+                for peer in [&sa, &sb] {
+                    let status = peer.lock().unwrap();
+                    assert_eq!(status.state, "active");
+                    assert_eq!(status.awake, Some(true));
+                }
+            }
+            for peer in [&sa, &sb] {
+                assert!(peer.lock().unwrap().power_checks >= 7);
+            }
+        }
         for down in [true, false] {
             b.send(Action::Input(HidEvent::KeyEvent {
                 code: "ShiftLeft".into(),
@@ -1003,6 +1042,8 @@ pub(crate) mod tests {
         b.send(Action::Stop).unwrap();
         wait(&sb, "idle");
         wait(&sa, "idle");
+        assert_eq!(sa.lock().unwrap().awake, None);
+        assert_eq!(sb.lock().unwrap().awake, None);
         a.send(Action::Quit).unwrap();
         b.send(Action::Quit).unwrap();
         ha.join().unwrap();

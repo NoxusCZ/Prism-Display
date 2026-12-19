@@ -3,6 +3,8 @@ pub mod watchdog;
 mod windows;
 #[cfg(windows)]
 pub use windows::Display;
+#[cfg(windows)]
+pub(crate) use windows::DisplayAwake;
 #[cfg(target_os = "macos")]
 mod macos;
 use crate::{

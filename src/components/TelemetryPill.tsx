@@ -1,6 +1,12 @@
 import { Activity, Cable, Network } from "lucide-react";
 import { useTelemetry } from "../hooks/useTelemetry";
-export function TelemetryPill({ wired }: { wired: boolean }) {
+export function TelemetryPill({
+  wired,
+  awake,
+}: {
+  wired: boolean;
+  awake?: boolean | null;
+}) {
   const s = useTelemetry();
   return (
     <div
@@ -29,6 +35,20 @@ export function TelemetryPill({ wired }: { wired: boolean }) {
       {s ? Math.round(s.fps) : "–"} FPS
       <b />
       {s ? s.bitrate_mbps.toFixed(1) : "–"} Mbps
+      {awake != null && (
+        <>
+          <b />
+          <span
+            title={
+              awake
+                ? "This computer accepted the display sleep prevention request"
+                : "This computer may sleep. Retrying automatically."
+            }
+          >
+            {awake ? "Keep awake on" : "Keep awake retrying"}
+          </span>
+        </>
+      )}
     </div>
   );
 }

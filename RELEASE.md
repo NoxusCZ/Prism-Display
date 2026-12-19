@@ -4,8 +4,8 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 
 | Your computer | Download under Assets | Install |
 | --- | --- | --- |
-| Windows 10 or 11, x64 | `PrismDisplay_0.1.4_x64-setup.exe` | Run Setup and launch PrismDisplay from Start. Requires WebView2, Media Foundation and a Direct3D 11 GPU with H.264 decoding. |
-| Apple silicon and Intel Macs, macOS 14+ | `PrismDisplay_0.1.4_universal.dmg` | Quit any previous copy. Open the image, drag PrismDisplay onto Applications, replace the old app and eject the image. Launch from Applications. |
+| Windows 10 or 11, x64 | `PrismDisplay_0.1.5_x64-setup.exe` | Run Setup and launch PrismDisplay from Start. Requires WebView2, Media Foundation and a Direct3D 11 GPU with H.264 decoding. |
+| Apple silicon and Intel Macs, macOS 14+ | `PrismDisplay_0.1.5_universal.dmg` | Quit any previous copy. Open the image, drag PrismDisplay onto Applications, replace the old app and eject the image. Launch from Applications. |
 
 **First launch on Mac** — Open **PrismDisplay** from **Applications**. If macOS cannot verify the developer or check the app for malicious software, dismiss the alert. Only proceed if you trust the source and have verified the checksum below. Go to **System Settings → Privacy & Security → Security**. Beside the PrismDisplay message, click **Open Anyway**, then **Open** if prompted. Leave **Allow apps downloaded from** unchanged.
 
@@ -15,10 +15,11 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 
 **Extend** creates a second desktop. A Windows sender needs a separately installed compatible [Parsec Virtual Display Driver](https://support.parsec.app/hc/en-us/articles/32381368159124-Install-Parsec-App-on-Windows). Mac Extend uses a private system API and is experimental. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on Mac to disconnect.
 
-### Changes in 0.1.4
+### Changes in 0.1.5
 
-- Update the Mac to keep its screen awake during Mirror and Extend. This works when sending or receiving, even if nobody touches the keyboard or trackpad.
-- The sleep prevention request starts after both computers approve pairing. Disconnecting or losing the connection releases it. The app leaves your saved power settings unchanged.
+- During Mirror and Extend, the Mac now checks the display sleep request every ten seconds, restores it if it disappears and renews playback activity even on a static screen. Windows also requests that its display and system stay awake during the session.
+- Check **Keep awake on** or **Keep awake retrying** in the connection statistics on each computer. The receiver shows these controls when you move the pointer to the top edge.
+- Requests start after both computers approve pairing and end on disconnect or connection loss. Your saved power and authentication settings stay unchanged.
 - Keeping the screen on uses extra battery. You can still lock the Mac or put it to sleep manually.
 - If macOS reports damage, stop and compare the checksum below. Discard a mismatched download. If the checksum matches, report the exact warning and macOS version. Keep Gatekeeper enabled.
 
@@ -32,6 +33,6 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 
 [Code signing policy](https://github.com/NoxusCZ/Prism-Display#code-signing-policy) · [Privacy policy](https://github.com/NoxusCZ/Prism-Display/blob/main/PRIVACY.md)
 
-Compare the result with the matching line in `SHA256SUMS.txt`. From the download directory, run `Get-FileHash .\PrismDisplay_0.1.4_x64-setup.exe -Algorithm SHA256` in PowerShell or `shasum -a 256 PrismDisplay_0.1.4_universal.dmg` in Terminal.
+Compare the result with the matching line in `SHA256SUMS.txt`. From the download directory, run `Get-FileHash .\PrismDisplay_0.1.5_x64-setup.exe -Algorithm SHA256` in PowerShell or `shasum -a 256 PrismDisplay_0.1.5_universal.dmg` in Terminal.
 
-[Setup and troubleshooting](https://github.com/NoxusCZ/Prism-Display/blob/v0.1.4/README.md) · [Report an issue](https://github.com/NoxusCZ/Prism-Display/issues)
+[Setup and troubleshooting](https://github.com/NoxusCZ/Prism-Display/blob/v0.1.5/README.md) · [Report an issue](https://github.com/NoxusCZ/Prism-Display/issues)

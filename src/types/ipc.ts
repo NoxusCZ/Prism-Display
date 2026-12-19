@@ -70,6 +70,7 @@ export interface Settings {
   native: boolean;
 }
 export interface Session {
+  awake?: boolean | null;
   state: "idle" | "calling" | "pair" | "waiting" | "active";
   host: boolean;
   peer: string;

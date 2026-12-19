@@ -4,10 +4,10 @@ PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 ne
 
 ## Install the preview
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.4) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.5) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
 - **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
-- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.4_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
+- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.5_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
 
 ### If macOS cannot verify PrismDisplay
 
@@ -28,7 +28,9 @@ If macOS reports damage, detects malware or says the app will damage your comput
 
 ## Keeping a Mac awake during a session
 
-Starting with 0.1.4, Mirror and Extend request display sleep prevention automatically on the Mac. Leave the lid open. No settings change is required. The request ends when streaming stops.
+Update the Mac to 0.1.5, quit older copies, then open PrismDisplay from Applications. Leave the lid open. During Mirror and Extend, the Mac checks its display request and renews playback activity every ten seconds. An updated Windows peer also requests that its own display and system stay awake. These requests end when streaming stops.
+
+On the receiver, move the pointer to the top of the screen. **Keep awake on** means the local request succeeded. **Keep awake retrying** means a request failed and PrismDisplay will try again. If the screen still fades, note the time until dimming, the macOS version, whether the Mac was plugged in and whether Touch ID was required. A screen saver or a separate lock policy can activate independently of display sleep.
 
 To check it, run `pmset -g assertions` on the Mac before pairing, during a session and after disconnecting. Look for **PrismDisplay active screen sharing** only during the session. Other apps may have their own requests. This feature addresses idle dimming and display sleep. Manual locks, battery protection and managed lock policies can still apply.
 

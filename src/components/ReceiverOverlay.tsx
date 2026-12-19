@@ -144,7 +144,7 @@ export function ReceiverOverlay({
           onMouseEnter={() => clearTimeout(timer.current)}
           onMouseLeave={wake}
         >
-          <TelemetryPill wired={session.wired} />
+          <TelemetryPill wired={session.wired} awake={session.awake} />
           <select
             title="Request a mode change"
             value={c.mode}
