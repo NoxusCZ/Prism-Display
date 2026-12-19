@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -66,8 +66,22 @@ export default function App() {
     [error, fail] = useState(""),
     [change, request] = useState<DisplayConfig>();
   const s = data.session;
-  const busy = s.state !== "idle" && s.state !== "active";
-  const stop = () => void invoke("disconnect").catch((e) => fail(String(e)));
+  const attempt = useRef<{
+    ip: string;
+    start: number;
+    manual: boolean;
+    started: boolean;
+  } | null>(null);
+  const [pending, setPending] = useState("");
+  const busy = !!pending || (s.state !== "idle" && s.state !== "active");
+  function finishAttempt() {
+    attempt.current = null;
+    setPending("");
+  }
+  const stop = () => {
+    finishAttempt();
+    void invoke("disconnect").catch((e) => fail(String(e)));
+  };
   function update(value: Settings) {
     save(value);
     localStorage.setItem(
@@ -83,7 +97,22 @@ export default function App() {
       try {
         const next = await invoke<Snapshot>("snapshot");
         if (!alive) return;
-        if (next.session.error !== last) {
+        const request = attempt.current;
+        if (request && next.session.state === "idle") {
+          if (request.started || performance.now() - request.start > 1700) {
+            finishAttempt();
+            if (request.manual) open("manual");
+            last = next.session.error;
+            fail(
+              last ||
+                "Connection ended. Check that the other computer is ready and try again.",
+            );
+          }
+        } else if (request) {
+          request.started = true;
+          if (next.session.state !== "calling") finishAttempt();
+          last = "";
+        } else if (next.session.error !== last) {
           last = next.session.error;
           fail(last);
         }
@@ -117,17 +146,27 @@ export default function App() {
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [s.state]);
+  }, [s.state, busy]);
   async function connect(device: DeviceInfo, value = settings) {
     if (!native) {
       fail(preview.warning);
       return;
     }
+    if (attempt.current) return;
     fail("");
+    attempt.current = {
+      ip: device.ip,
+      start: performance.now(),
+      manual: panel === "manual",
+      started: false,
+    };
+    setPending(device.ip);
     try {
       await invoke("connect", { device, settings: value });
       open(null);
     } catch (e) {
+      if (panel === "manual") open("manual");
+      finishAttempt();
       fail(String(e));
     }
   }
@@ -140,7 +179,12 @@ export default function App() {
       fail("Enter a valid IPv4 address.");
       return;
     }
-    void connect({ ...data.me, name: v, ip: v, id: v });
+    const ipAddress = v.split(".").map(Number).join(".");
+    if (ipAddress === data.me.ip || data.addresses?.includes(ipAddress)) {
+      fail("That is this computer. Enter the receiver’s IP address.");
+      return;
+    }
+    void connect({ ...data.me, name: ipAddress, ip: ipAddress, id: ipAddress });
   }
   if (s.state === "active" && !s.host)
     return <ReceiverOverlay session={s} stop={stop} />;
@@ -234,13 +278,19 @@ export default function App() {
                 <>
                   <ShieldCheck />
                   <h2>
-                    {s.state === "calling"
+                    {pending || s.state === "calling"
                       ? "Connecting…"
                       : s.host
                         ? "Verify this display"
                         : "Incoming screen share"}
                   </h2>
-                  <p>{s.peer}</p>
+                  <p>{pending || s.peer}</p>
+                  {(pending || s.state === "calling") && (
+                    <p role="status">
+                      Waiting for the receiver. Leave PrismDisplay open on both
+                      computers. If UDP is unavailable, the app will try TCP.
+                    </p>
+                  )}
                   {s.code && (
                     <>
                       <div className="digits">
@@ -328,6 +378,10 @@ export default function App() {
                     Enter the IP shown at the bottom of PrismDisplay on the
                     other computer.
                   </p>
+                  <p className="small">
+                    This computer · {data.addresses?.join(" · ") || data.me.ip}
+                  </p>
+                  {error && <p role="alert">{error}</p>}
                   <label htmlFor="ip">Receiver IP address</label>
                   <input
                     id="ip"
@@ -377,7 +431,7 @@ export default function App() {
           )}
         </div>
       )}
-      {(error || data.warning) && (
+      {(error || data.warning) && !(panel === "manual" && error) && (
         <div role="alert" className="notice">
           {error || data.warning}
           {error && (

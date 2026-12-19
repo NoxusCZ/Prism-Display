@@ -7,14 +7,14 @@
 <p align="center"><strong>Use a second computer as an extra monitor or a fullscreen mirror.</strong></p>
 
 <p align="center">
-  <img alt="Version 0.1.1" src="https://img.shields.io/badge/version-0.1.1-8266e8?style=flat-square">
+  <img alt="Version 0.1.2" src="https://img.shields.io/badge/version-0.1.2-8266e8?style=flat-square">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-3286c9?style=flat-square">
   <img alt="In development" src="https://img.shields.io/badge/status-in%20development-c88d28?style=flat-square">
   <a href="https://polyformproject.org/licenses/noncommercial/1.0.0"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-636675?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.1"><strong>Download v0.1.1 preview</strong></a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.2"><strong>Download v0.1.2 preview</strong></a> ·
   <a href="#install-on-windows">Windows</a> ·
   <a href="#install-on-macos">macOS</a> ·
   <a href="#connect-two-computers">First connection</a> ·
@@ -32,19 +32,19 @@ PrismDisplay streams a desktop directly between two computers on a local network
 | **Mirror** | The receiver shows a copy of the sender’s primary screen. | Show someone a presentation or check your first connection. |
 
 > [!IMPORTANT]
-> **Preview · v0.1.1** — Windows Mirror passed local capture, encrypted video transfer, decoding and presentation tests. The [build workflow](.github/workflows/desktop.yml) checks Windows x64 and both Mac architectures. Live Mac capture, virtual display integration and streaming between physical computers still need verification. Refresh rates are targets.
+> **Preview · v0.1.2** — Windows Mirror passed local capture, encrypted video transfer, decoding and presentation tests. The [build workflow](.github/workflows/desktop.yml) checks Windows x64 and both Mac architectures. Live Mac capture, virtual display integration and streaming between physical computers still need verification. Refresh rates are targets.
 
 ## Before you install
 
 - Put both computers on the same trusted IPv4 network. Use Wi-Fi or Ethernet. USB-C or Thunderbolt needs an active network bridge with an IP address on each end.
 - Start with **Mirror · 1920 × 1080 · 60 Hz**. Only a Windows **sender** using **Extend** needs the separate virtual display driver.
-- **[Download the preview](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.1)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
+- **[Download the preview](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.2)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
 
 ## Install on Windows
 
 **Windows 10 or 11, x64** with WebView2, Media Foundation and a Direct3D 11 GPU capable of H.264 decoding.
 
-**With an installer** — Run `PrismDisplay_0.1.1_x64-setup.exe`, follow the installation wizard, then launch PrismDisplay from Start. If Windows asks about network access, allow it only on a trusted private network.
+**With an installer** — Run `PrismDisplay_0.1.2_x64-setup.exe`, follow the installation wizard, then launch PrismDisplay from Start. If Windows asks about network access, allow it only on a trusted private network.
 
 <details>
 <summary><strong>Build the Windows installer from source</strong></summary>
@@ -84,7 +84,7 @@ Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`.
 git clone https://github.com/NoxusCZ/Prism-Display.git
 cd Prism-Display
 npm ci
-npm run release -- --bundles app,dmg
+bash packaging/macos.sh
 ```
 
 Open `src-tauri/target/release/bundle/dmg/` to find the disk image. You can also copy `src-tauri/target/release/bundle/macos/PrismDisplay.app` directly to Applications. Signing and notarization for distribution require the publisher’s credentials.
@@ -287,8 +287,8 @@ To exercise all six presets on Windows, see the [extended test instructions](SET
 | Symptom | What to check |
 | --- | --- |
 | No nearby devices | Open both apps, check that they share a network and refresh discovery. Try **Connect by IP** if multicast discovery is blocked. |
-| Connection times out | Verify the receiver’s IPv4 address, especially with a VPN or multiple adapters. Check access to UDP 48972 on the trusted network. Guest Wi-Fi may isolate devices. |
-| The app cannot listen on UDP 48972 | Close any other running copy of PrismDisplay and reopen the app. |
+| Connection times out | Verify the receiver’s IPv4 address, especially with a VPN or multiple adapters. Check access to UDP and TCP 48972 on the trusted network. Guest Wi-Fi may isolate devices. |
+| The app cannot listen on UDP and TCP 48972 | Close any other running copy of PrismDisplay and reopen the app. |
 | Windows Mirror fails | Use a landscape primary screen and an unlocked interactive desktop. Check Media Foundation and GPU support. |
 | Windows Extend fails | Verify the Parsec driver on the sender. Try a driver-supported 1920 × 1080 mode at 60 Hz. |
 | macOS capture or input fails | Check the sender’s Screen Recording and Accessibility permissions, then restart the app. |

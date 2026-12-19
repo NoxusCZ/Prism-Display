@@ -151,8 +151,8 @@ export function ControlCenter({
                 </h3>
                 <p>
                   {data.discoverable
-                    ? "Open PrismDisplay on another Mac or PC on the same network."
-                    : "Try refreshing or connect directly using the other device’s IP address."}
+                    ? "Open PrismDisplay on both computers. On Mac, allow Local Network in Privacy & Security."
+                    : "Bonjour is unavailable. Checking the local network directly."}
                 </p>
               </section>
             ) : (
@@ -214,11 +214,7 @@ export function ControlCenter({
         </div>
         <div className="ml-auto flex items-center gap-2">
           <i className={"dot " + (data.discoverable ? "" : "warn")} />
-          {active
-            ? "Connected"
-            : data.discoverable
-              ? "Discoverable"
-              : "Direct IP only"}
+          {active ? "Connected" : data.discoverable ? "Listening" : "LAN only"}
         </div>
       </footer>
     </>

@@ -38,6 +38,7 @@ struct Snapshot {
     session: Status,
     discoverable: bool,
     warning: String,
+    addresses: Vec<String>,
 }
 #[tauri::command]
 fn snapshot(engine: State<Engine>) -> Snapshot {
@@ -48,8 +49,19 @@ fn snapshot(engine: State<Engine>) -> Snapshot {
             d.name.clone(),
         )
     });
+    let mut ids = std::collections::HashSet::new();
+    devices.retain(|d| ids.insert(d.id.clone()));
+    let addresses: Vec<String> = discovery::addresses()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let mut me = engine.me.clone();
+    if let Some(ip) = addresses.first() {
+        me.ip = ip.clone();
+    }
     Snapshot {
-        me: engine.me.clone(),
+        me,
+        addresses,
         devices,
         session: engine.status.lock().unwrap().clone(),
         discoverable: engine.discovery.lock().unwrap().is_some(),
@@ -68,7 +80,10 @@ fn refresh(engine: State<Engine>) -> ResultOf<()> {
 }
 #[tauri::command]
 fn connect(device: DeviceInfo, settings: Settings, engine: State<Engine>) -> ResultOf<()> {
-    if device.ip == engine.me.ip {
+    if discovery::addresses()
+        .iter()
+        .any(|ip| ip.to_string() == device.ip)
+    {
         return Err(Error::Message(
             "Enter the other computer’s IP address.".into(),
         ));
@@ -121,12 +136,18 @@ pub fn run() {
                 size,
                 rx,
                 app.handle().clone(),
+                peers.clone(),
                 Arc::new(move |m| media::run(m, &win)),
             ) {
                 Ok(net) => {
                     let status = net.status.clone();
                     std::thread::spawn(move || net.run());
-                    daemon = discovery::browse(me.clone(), peers.clone()).ok();
+                    match discovery::browse(me.clone(), peers.clone()) {
+                        Ok(d) => daemon = Some(d),
+                        Err(e) => {
+                            warning = format!("Bonjour unavailable. Using LAN discovery. {e}")
+                        }
+                    }
                     status
                 }
                 Err(e) => {

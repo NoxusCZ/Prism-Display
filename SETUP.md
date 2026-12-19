@@ -4,7 +4,7 @@ PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 ne
 
 ## Install the preview
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.1) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.2) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
 - **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
 - **macOS 14+** — In **About This Mac**, check for Apple silicon (`aarch64.dmg`) or Intel (`x64.dmg`). Open the matching disk image, drag PrismDisplay to Applications, eject the disk image and launch the app from Applications.
@@ -23,7 +23,7 @@ Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/release
 - **Windows** uses WebView2, Media Foundation and a D3D11 GPU with H.264 decoding. The x64 build targets modern Windows 10 and 11. Use a landscape primary screen for Mirror.
 - **Windows Extend** needs an independently installed, compatible [Parsec Virtual Display Driver](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation) on the sender. Review the vendor's installation instructions and applicable terms. The installer does not install a driver or change driver settings. PrismDisplay calls the [Parsec VDD device interface](https://github.com/nomi-san/parsec-vdd/blob/main/docs/VDD_LIBRARY_USAGE.md) and selects an available Windows display mode. It cannot add arbitrary EDID modes. If the driver is absent or rejects a mode, use Mirror or choose a supported mode.
 - **macOS 14+** uses ScreenCaptureKit, VideoToolbox and Metal. Allow screen recording for the sender and local network access for discovery. Remote control requires Accessibility access on the sender. Restart the app after changing permissions if prompted. Extend depends on the [private CGVirtualDisplay API](https://chromium.googlesource.com/chromium/src/+/HEAD/ui/display/mac/test/virtual_display_util_mac.mm). HiDPI uses half-size logical dimensions with the selected output pixel dimensions.
-- **Network** uses UDP 48972 for sessions and mDNS on UDP 5353 for discovery. The app advertises its hostname, operating system and a per-launch identifier. Use a trusted local network. No public relay, cloud account, audio or recording is involved.
+- **Network** uses UDP and TCP 48972 for sessions and mDNS on UDP 5353 for discovery. The app advertises its hostname, operating system and a per-launch identifier. Use a trusted local network. No public relay, cloud account, audio or recording is involved.
 
 ## Run from source
 
@@ -54,7 +54,7 @@ npm run desktop
 To create the application and disk image on a Mac, run
 
 ```sh
-npm run release -- --bundles app,dmg
+bash packaging/macos.sh
 ```
 
 Find the results under `src-tauri/target/release/bundle/`. Distribution signing and notarization require the publisher's own credentials.
@@ -68,6 +68,13 @@ Control records use JSON with a binary sequence prefix. Key and button changes a
 The Windows sender prefers a hardware Media Foundation transform. If unavailable, it reads the converted NV12 texture back for software encoding. The receiver uses GPU video processing. On macOS the receiver imports IOSurface-backed frames and renders with Core Image and Metal. Native C++ and Objective-C++ are compiled by Cargo alongside the Rust modules.
 
 The HUD shows measured throughput and frame cadence. The latency figure is an **estimate** from encoder and decoder timing, half of the heartbeat round trip, and sampled queue and reassembly time. It excludes scanout and does not measure glass-to-glass latency. At 60 Hz, unchanged images can repeat. Hover over the statistics to compare fresh captures with output FPS. Actual resolution and cadence depend on GPU, display mode and network capacity. Bridge detection uses interface names and link-local addresses. Other connections display LAN because the app does not verify the Wi-Fi generation.
+
+## Publisher signing
+
+The public preview workflow has no publisher credentials. The optional local paths below require an enrolled publisher. Keep private keys in the operating system key store.
+
+- **Mac** — Install a [Developer ID Application certificate](https://developer.apple.com/developer-id/) in Keychain and configure a [notarytool keychain profile](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Set `APPLE_SIGNING_IDENTITY` to the certificate name and `PRISM_NOTARY_PROFILE` to the profile name. Run `bash packaging/macos.sh` with Xcode, Python 3 and the build tools installed. The script signs and submits the app and image, then verifies their tickets.
+- **Windows** — With a publicly trusted code-signing certificate in the current user's certificate store, run `.\packaging\windows-signed.ps1 -Thumbprint $thumbprint -TimestampUrl $timestampUrl` using the certificate's thumbprint and the provider's RFC 3161 endpoint. The script configures Tauri signing and checks the installer's Authenticode signature and timestamp. [SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) can still produce warnings on new builds.
 
 ## Verification
 

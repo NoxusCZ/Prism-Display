@@ -1,6 +1,7 @@
 node_modules/
 dist/
 releases/
+packaging/install.png
 src-tauri/target/
 src-tauri/gen/
 .DS_Store

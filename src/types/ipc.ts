@@ -79,6 +79,7 @@ export interface Session {
   wired: boolean;
 }
 export interface Snapshot {
+  addresses?: string[];
   me: DeviceInfo;
   devices: DeviceInfo[];
   session: Session;

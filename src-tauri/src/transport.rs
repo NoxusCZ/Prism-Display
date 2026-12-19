@@ -1,4 +1,6 @@
 mod crypto;
+mod link;
+use link::Link;
 pub mod video;
 use crate::{
     discovery::PORT,
@@ -89,7 +91,7 @@ struct Channel {
     buffer: BTreeMap<u32, Control>,
 }
 impl Channel {
-    fn send(&mut self, s: &UdpSocket, c: Control, reliable: bool) -> ResultOf<()> {
+    fn send(&mut self, s: &Link, c: Control, reliable: bool) -> ResultOf<()> {
         let seq = if reliable {
             self.seq += 1;
             self.seq
@@ -104,7 +106,7 @@ impl Channel {
         }
         Ok(())
     }
-    fn retry(&mut self, s: &UdpSocket) -> ResultOf<()> {
+    fn retry(&mut self, s: &Link) -> ResultOf<()> {
         if self.inflight.len() > 512 {
             return Err(Error::Message("Control connection stalled".into()));
         }
@@ -118,7 +120,7 @@ impl Channel {
     }
     fn receive(
         &mut self,
-        s: &UdpSocket,
+        s: &Link,
         data: &mut [u8],
         jitter: &mut Jitter,
         video: bool,
@@ -181,8 +183,14 @@ fn next_rate(bits: u32, ceiling: u32, peer: &TelemetryStats, clean: &mut u8) -> 
         bits
     }
 }
+fn valid_hello(data: &[u8]) -> Option<Hello> {
+    let h: Hello = serde_json::from_slice(data).ok()?;
+    (h.version == 1 && h.settings.as_ref().is_some_and(|s| s.config.valid()) && h.name.len() < 256)
+        .then_some(h)
+}
 pub struct Network {
     socket: UdpSocket,
+    lan: Option<crate::discovery::Lan>,
     me: DeviceInfo,
     size: [u32; 2],
     pub status: Arc<Mutex<Status>>,
@@ -199,6 +207,7 @@ impl Network {
         size: [u32; 2],
         actions: Receiver<Action>,
         app: AppHandle,
+        peers: crate::discovery::Peers,
         launch: Launch,
     ) -> ResultOf<Self> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, PORT))?;
@@ -206,6 +215,7 @@ impl Network {
         let _ = sock.set_recv_buffer_size(4 << 20);
         let _ = sock.set_send_buffer_size(2 << 20);
         Ok(Self {
+            lan: Some(crate::discovery::Lan::new(&socket, &me, peers)),
             socket,
             me,
             size,
@@ -262,12 +272,30 @@ impl Network {
                             Some(settings),
                             None,
                             peer.connection_type == ConnectionType::UsbBridge || ip.is_link_local(),
+                            Link::Udp(self.socket.try_clone()?),
                         );
                     }
                     _ => {}
                 }
             }
+            if let Some(lan) = &mut self.lan {
+                lan.tick(&self.socket);
+                if let Some(Ok((stream, addr))) = lan.listener.as_ref().map(|l| l.accept()) {
+                    if lan.nearby(addr) || (cfg!(test) && addr.ip().is_loopback()) {
+                        if let Ok(link) = Link::tcp(stream) {
+                            if let Ok((n, _)) = link.recv_from(&mut data) {
+                                if let Some(hello) = valid_hello(&data[..n]) {
+                                    return self.pair(addr, None, Some(hello), false, link);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if let Ok((n, addr)) = self.socket.recv_from(&mut data) {
+                if let Some(lan) = &mut self.lan {
+                    lan.observe(addr, &data[..n]);
+                }
                 if let Ok(hello) = serde_json::from_slice::<Hello>(&data[..n]) {
                     if hello.version == 1
                         && hello.settings.as_ref().is_some_and(|s| s.config.valid())
@@ -278,6 +306,7 @@ impl Network {
                             None,
                             Some(hello),
                             matches!(addr.ip(),std::net::IpAddr::V4(ip) if ip.is_link_local()),
+                            Link::Udp(self.socket.try_clone()?),
                         );
                     }
                 }
@@ -290,6 +319,7 @@ impl Network {
         request: Option<Settings>,
         incoming: Option<Hello>,
         wired: bool,
+        mut link: Link,
     ) -> ResultOf<()> {
         let host = request.is_some();
         let offer = Offer::new()?;
@@ -300,8 +330,7 @@ impl Network {
             settings: request.clone(),
             size: self.size,
         })?;
-        self.socket
-            .set_read_timeout(Some(Duration::from_millis(2)))?;
+        link.set_read_timeout(Some(Duration::from_millis(2)))?;
         *self.status.lock().unwrap() = Status {
             host,
             state: "calling".into(),
@@ -313,16 +342,40 @@ impl Network {
         let start = Instant::now();
         let mut b = [0; 1600];
         let remote = if let Some(h) = incoming {
-            self.socket.send_to(&hello, addr)?;
+            link.send_to(&hello, addr)?;
             h
         } else {
             let mut sent = None;
+            let mut tried_tcp = false;
             loop {
                 if start.elapsed().as_secs() > 10 {
-                    return Err(Error::Message("No response. Check that PrismDisplay is open on both devices and UDP 48972 is allowed.".into()));
+                    return Err(Error::Message("No response from the receiver. Open PrismDisplay on both devices, allow Local Network on Mac and private network access on Windows. Check port 48972 and guest Wi-Fi isolation.".into()));
+                }
+                if !tried_tcp && start.elapsed() >= Duration::from_secs(2) {
+                    tried_tcp = true;
+                    if (cfg!(test) && addr.ip().is_loopback())
+                        || (addr.port() == PORT
+                            && self.lan.as_ref().is_some_and(|l| l.nearby(addr)))
+                    {
+                        if let Ok(stream) =
+                            std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(800))
+                        {
+                            let mut tcp = Link::tcp(stream)?;
+                            tcp.send_to(&hello, addr)?;
+                            if let Ok((n, _)) = tcp.recv_from(&mut b) {
+                                if let Ok(h) = serde_json::from_slice::<Hello>(&b[..n]) {
+                                    if h.version == 1 && h.settings.is_none() {
+                                        tcp.set_read_timeout(Some(Duration::from_millis(2)))?;
+                                        link = tcp;
+                                        break h;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 if sent.is_none_or(|t: Instant| t.elapsed() > Duration::from_millis(350)) {
-                    self.socket.send_to(&hello, addr)?;
+                    link.send_to(&hello, addr)?;
                     sent = Some(Instant::now());
                 }
                 match self.actions.try_recv() {
@@ -333,7 +386,7 @@ impl Network {
                     Ok(Action::Stop) => return Ok(()),
                     _ => {}
                 }
-                if let Ok((n, a)) = self.socket.recv_from(&mut b) {
+                if let Ok((n, a)) = link.recv_from(&mut b) {
                     if a != addr {
                         continue;
                     }
@@ -383,42 +436,37 @@ impl Network {
                     Action::Confirm => {
                         approved = true;
                         self.status.lock().unwrap().state = "waiting".into();
-                        ch.send(&self.socket, Control::Accept, true)?;
+                        ch.send(&link, Control::Accept, true)?;
                     }
                     Action::Stop | Action::Quit => {
                         self.quit = matches!(cmd, Action::Quit);
                         // Reliable controls are acknowledged by Channel::receive.
-                        ch.send(&self.socket, Control::Stop(String::new()), true)?;
+                        ch.send(&link, Control::Stop(String::new()), true)?;
                         let stop = ch.seq;
                         let until = Instant::now() + Duration::from_millis(180);
                         while ch.inflight.contains_key(&stop) && Instant::now() < until {
-                            if let Ok((n, peer)) = self.socket.recv_from(&mut b) {
+                            if let Ok((n, peer)) = link.recv_from(&mut b) {
                                 if peer == addr {
-                                    ch.receive(
-                                        &self.socket,
-                                        &mut b[..n],
-                                        &mut Jitter::default(),
-                                        false,
-                                    );
+                                    ch.receive(&link, &mut b[..n], &mut Jitter::default(), false);
                                 }
                             }
-                            ch.retry(&self.socket)?;
+                            ch.retry(&link)?;
                         }
                         return Ok(());
                     }
                     _ => {}
                 }
             }
-            ch.retry(&self.socket)?;
-            if let Ok((n, a)) = self.socket.recv_from(&mut b) {
+            ch.retry(&link)?;
+            if let Ok((n, a)) = link.recv_from(&mut b) {
                 if a != addr {
                     continue;
                 }
                 if !host && b[0] == b'{' && serde_json::from_slice::<Hello>(&b[..n]).is_ok() {
-                    self.socket.send_to(&hello, addr)?;
+                    link.send_to(&hello, addr)?;
                     continue;
                 }
-                for c in ch.receive(&self.socket, &mut b[..n], &mut Jitter::default(), false) {
+                for c in ch.receive(&link, &mut b[..n], &mut Jitter::default(), false) {
                     match c {
                         Control::Accept => accepted = true,
                         Control::Stop(_) => return Ok(()),
@@ -431,14 +479,14 @@ impl Network {
             }
         }
         self.status.lock().unwrap().state = "active".into();
-        let result = self.stream(host, settings, wired, &mut ch);
+        let result = self.stream(host, settings, wired, &mut ch, &mut link);
         let msg = result
             .as_ref()
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();
         for _ in 0..3 {
-            let _ = ch.send(&self.socket, Control::Stop(msg.clone()), false);
+            let _ = ch.send(&link, Control::Stop(msg.clone()), false);
         }
         result
     }
@@ -448,6 +496,7 @@ impl Network {
         settings: Settings,
         wired: bool,
         ch: &mut Channel,
+        s: &mut Link,
     ) -> ResultOf<()> {
         let dog = Watchdog::start();
         let launch = self.launch.clone();
@@ -475,7 +524,7 @@ impl Network {
         let mut last_position = [-1.; 2];
         let mut last_pointer = Instant::now();
         let worker = thread::spawn(move || launch(media));
-        let s = &self.socket;
+
         let result = (|| {
             let mut jitter = Jitter {
                 delay: if wired { 1 } else { 2 },
@@ -714,7 +763,7 @@ pub(crate) mod tests {
                 break;
             }
             assert!(
-                start.elapsed() < Duration::from_secs(3),
+                start.elapsed() < Duration::from_secs(6),
                 "expected {state}, got {} {}",
                 status.state,
                 status.error
@@ -765,6 +814,7 @@ pub(crate) mod tests {
             let (tx, actions) = bounded(8);
             let status = Arc::<Mutex<Status>>::default();
             let network = Network {
+                lan: None,
                 me: me.clone(),
                 socket,
                 size: [1920, 1080],
@@ -818,10 +868,22 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn paired_transfer(frame: Option<&[u8]>, control: bool) -> Option<Vec<u8>> {
+        transfer(frame, control, false)
+    }
+    #[test]
+    fn direct_ip_falls_back_to_tcp_when_udp_is_silent() {
+        let bytes = vec![77; 64512];
+        assert_eq!(
+            transfer(Some(&bytes), false, true).unwrap().len(),
+            bytes.len()
+        );
+    }
+    fn transfer(frame: Option<&[u8]>, control: bool, tcp: bool) -> Option<Vec<u8>> {
+        let silent = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let payload = frame.map(|f| Arc::new(f.to_vec()));
         let (video_tx, video_rx) = bounded(1);
         let (delivered, rx) = bounded(8);
-        let endpoint = || {
+        let endpoint = |receiver: bool| {
             let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
             // macOS may cap the permitted UDP buffer below our preferred size.
             let _ = socket2::SockRef::from(&socket).set_recv_buffer_size(4 << 20);
@@ -833,7 +895,13 @@ pub(crate) mod tests {
             let (tx, actions) = bounded(8);
             let status = Arc::<Mutex<Status>>::default();
             let delivered = delivered.clone();
+            if receiver && tcp {
+                me.port = silent.local_addr().unwrap().port();
+            }
+            let lan = (receiver && tcp)
+                .then(|| crate::discovery::Lan::new(&socket, &me, Default::default()));
             let net = Network {
+                lan,
                 me: me.clone(),
                 socket,
                 size: [1920, 1080],
@@ -869,8 +937,8 @@ pub(crate) mod tests {
             };
             (me, tx, status, thread::spawn(|| net.run()))
         };
-        let (_, a, sa, ha) = endpoint();
-        let (peer, b, sb, hb) = endpoint();
+        let (_, a, sa, ha) = endpoint(false);
+        let (peer, b, sb, hb) = endpoint(true);
         let config = DisplayConfig {
             width: 1280,
             height: 720,
@@ -977,6 +1045,7 @@ pub(crate) mod tests {
                     let (sink, samples) = bounded(seconds + 2);
                     let status = Arc::<Mutex<Status>>::default();
                     let net = Network {
+                        lan: None,
                         me: me.clone(),
                         socket,
                         size: [width, height],

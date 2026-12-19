@@ -50,6 +50,7 @@ fn disruption_and_reconnect() {
         let (sink, samples) = bounded(64);
         let status = Arc::<Mutex<Status>>::default();
         let network = Network {
+            lan: None,
             me: me.clone(),
             socket,
             size: [1920, 1080],

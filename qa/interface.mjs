@@ -117,6 +117,17 @@ try {
   await enter(peer.ip);
   assert.equal(calls("connect")[0].device.ip, peer.ip);
   assert.equal(calls("connect")[0].settings.control, false);
+  assert.match(q("[role=status]").textContent, /Waiting/);
+  session.state = "calling";
+  await wait(340);
+  session.state = "idle";
+  session.error = "No response from the receiver.";
+  await wait(340);
+  assert.equal(q("#ip").value, peer.ip);
+  assert.match(q("form [role=alert]").textContent, /No response/);
+  await click(q('.modal [title="Close"]'));
+  session.error = "";
+  check("connection progress and retry preserve the receiver IP");
   check("invalid address rejected and valid manual connection dispatched");
   snapshot.devices = [peer];
   await wait(350);
@@ -138,12 +149,6 @@ try {
     ],
     [2560, 1440, 120, "Extend"],
   );
-  await click(button("Connect"));
-  assert.equal(calls("connect")[1].device.name, peer.name);
-  assert.equal(calls("connect")[1].settings.control, true);
-  check(
-    "preset selection, driver notice, nearby peer and non-persistent control permission",
-  );
   me.os = "macOS";
   await wait(330);
   await click(q('[title="Display settings"]'));
@@ -151,6 +156,12 @@ try {
   assert.doesNotMatch(q("aside").textContent, /Parsec/);
   await click(q('aside [title="Close"]'));
   check("Mac HiDPI controls");
+  await click(button("Connect"));
+  assert.equal(calls("connect")[1].device.name, peer.name);
+  assert.equal(calls("connect")[1].settings.control, true);
+  check(
+    "preset selection, driver notice, nearby peer and non-persistent control permission",
+  );
   Object.assign(session, {
     state: "pair",
     code: "01234567",

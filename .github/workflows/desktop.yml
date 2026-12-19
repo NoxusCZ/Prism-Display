@@ -9,6 +9,7 @@ on:
       - 'tests/**'
       - 'src-tauri/**'
       - 'public/**'
+      - 'packaging/**'
       - 'package*.json'
       - 'index.html'
       - '*.ts'
@@ -99,7 +100,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm run release -- --bundles app,dmg
+          bash packaging/macos.sh
           images=(src-tauri/target/release/bundle/dmg/*.dmg)
           test "${#images[@]}" -eq 1
           dmg="${images[0]}"
