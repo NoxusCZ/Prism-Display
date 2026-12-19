@@ -170,7 +170,9 @@ sequenceDiagram
 <details>
 <summary><strong>Discovery, pairing and privacy</strong></summary>
 
-PrismDisplay advertises `_prismdisplay._udp.local.` over mDNS on UDP **5353**. Nearby computers can see the advertised hostname, operating system and a per-launch identifier. Direct IP entry skips discovery. Both paths use UDP **48972** for the session.
+PrismDisplay advertises `_prismdisplay._udp.local.` over mDNS on UDP **5353**. While idle it also broadcasts a small presence message every two seconds on eligible private IPv4 networks. Nearby computers can see the advertised hostname, operating system and a per-launch identifier. Broadcast entries expire after eight seconds without an update.
+
+Direct IP entry skips discovery. Both connection methods try UDP **48972** first. When a receiver on the same subnet does not answer within two seconds, version 0.1.2 also tries TCP **48972**. The fallback uses the same pairing and encryption. TCP may add delay on a congested network. Both devices must allow local network access.
 
 The initial exchange includes public keys, device names, screen dimensions and requested settings. Each side uses ephemeral X25519 keys and HKDF-SHA256 to derive separate transmit and receive keys and the comparison code. Both users must approve before capture starts. Session traffic uses ChaCha20-Poly1305 and a replay window.
 
@@ -185,7 +187,7 @@ The sender splits H.264 Annex B video into slices of up to 1,120 data bytes. Eac
 
 For larger gaps, the receiver requests missing slices from the sender’s eight-frame cache. It can request a fresh keyframe if recovery fails. The jitter buffer adjusts its target delay between 1 and 12 ms to absorb differences in packet arrival times.
 
-Video and control messages share one UDP socket. The control channel acknowledges and orders key and button changes. Pointer motion skips retransmission so stale movement does not hold up the next update.
+Video and control messages share one connection. The control channel acknowledges and orders key and button changes. On UDP, pointer motion skips retransmission so stale movement does not hold up the next update.
 
 Both peers send heartbeats roughly every 240 ms. After two seconds without an acknowledgement, the watchdog signals the media worker to stop. The sender releases its virtual display as the capture object closes. The operating system or driver may take additional time to remove it.
 
@@ -221,6 +223,7 @@ Start with [`App.tsx`](src/App.tsx) for the interface, [`lib.rs`](src-tauri/src/
 | [`error.rs`](src-tauri/src/error.rs) | Convert network, discovery and application errors into messages the interface can display. |
 | [`protocol.rs`](src-tauri/src/protocol.rs) | Define devices, display settings, input events, statistics and binary video headers. |
 | [`discovery.rs`](src-tauri/src/discovery.rs) | Advertise the local device, browse nearby services and prefer bridge addresses. |
+| [`transport/link.rs`](src-tauri/src/transport/link.rs) | Carry paired sessions over UDP or length-prefixed TCP messages. |
 | [`transport.rs`](src-tauri/src/transport.rs) | Handle pairing, acknowledgements, retransmissions, heartbeats, statistics and the media worker. |
 | [`transport/crypto.rs`](src-tauri/src/transport/crypto.rs) | Derive session keys and comparison codes, authenticate packets and reject replays. |
 | [`transport/video.rs`](src-tauri/src/transport/video.rs) | Split and reassemble frames, recover lost slices and adjust the jitter buffer. |
@@ -260,6 +263,8 @@ The `mod.rs` files define shared interfaces. Platform-specific Rust files connec
 </details>
 
 ## Development and testing
+
+The [v0.1.2 connection report](qa/v0.1.2.md) covers discovery, the retry dialog, TCP fallback and the limits of local testing.
 
 See the [v0.1.1 performance report](qa/v0.1.1.md) for measured frame rates, latency and remaining hardware checks. The [original review](qa/README.md) includes the baseline and instructions for running the test scripts.
 

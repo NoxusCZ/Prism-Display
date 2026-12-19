@@ -18,6 +18,14 @@ Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/release
 5. For Extend, drag a window across the selected desktop edge. On the receiver, move to the top edge to reveal controls. The receiver can request a mode or resolution change. The sender must approve and both sides must pair again.
 6. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on macOS to disconnect. The onscreen Disconnect button also ends the session.
 
+## If the other computer is missing
+
+1. Update both devices to 0.1.2 or newer. Quit older copies before opening the new app. On Mac, drag the app into Applications and start that copy.
+2. On the Mac, open [System Settings → Privacy & Security → Local Network](https://support.apple.com/en-gb/guide/mac-help/mchla4f49138/mac) and allow PrismDisplay. Quit and reopen the app after changing permissions. Screen Recording is a separate permission required when sharing.
+3. On the PC, check that Windows Firewall permits the installed PrismDisplay app on your trusted private network. Keep the firewall enabled. An earlier development build may have a separate rule.
+4. Leave the receiver at the home screen. Start the connection on the sender only. If discovery is empty, choose **Connect by IP** and enter the receiver’s IPv4 address. With several adapters, open **Connect by IP** on the receiver to see its addresses, then close that dialog. Choose the address on the same network as the sender.
+5. Allow up to 12 seconds for a response. The app tries UDP, then TCP for a receiver on the same subnet. If neither works, check for client isolation on guest Wi-Fi or a managed VPN blocking local traffic. Seeing the same network name does not guarantee direct communication.
+
 ## Platform requirements
 
 - **Windows** uses WebView2, Media Foundation and a D3D11 GPU with H.264 decoding. The x64 build targets modern Windows 10 and 11. Use a landscape primary screen for Mirror.
@@ -51,7 +59,7 @@ npm ci
 npm run desktop
 ```
 
-To create the application and disk image on a Mac, run
+To create the application and disk image on a Mac with Xcode and Python 3 installed, run
 
 ```sh
 bash packaging/macos.sh
@@ -61,7 +69,7 @@ Find the results under `src-tauri/target/release/bundle/`. Distribution signing 
 
 ## Transport and performance
 
-H.264 Annex B access units move over a dedicated video channel multiplexed with control traffic on one UDP socket. The 23-byte video header uses big-endian integers. Each slice carries up to 1,120 bytes. One XOR parity slice per ten data slices supports single-loss recovery. A short retransmission cache supports NACKs. The receiver adjusts its target buffer between 1 and 12 ms and requests keyframes after unrecovered loss.
+Video and control share a UDP connection or the TCP fallback on port 48972. Each TCP message adds a two-byte length before the original packet. The 23-byte video header uses big-endian integers. Each slice carries up to 1,120 bytes. One XOR parity slice per ten data slices supports single-loss recovery. A short retransmission cache supports NACKs. The receiver adjusts its target buffer between 1 and 12 ms and requests keyframes after unrecovered loss.
 
 Control records use JSON with a binary sequence prefix. Key and button changes are acknowledged and ordered. Mouse motion is sent without retries. The initial exchange uses ephemeral X25519 keys, HKDF-SHA256 and an on-screen comparison code. Subsequent packets use directional ChaCha20-Poly1305 keys and a replay window. The protocol has not received an independent security audit.
 
