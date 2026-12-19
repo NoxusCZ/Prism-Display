@@ -4,10 +4,10 @@ PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 ne
 
 ## Install the preview
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.3) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.4) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
 - **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
-- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.3_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
+- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.4_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
 
 ## First connection
 
@@ -17,6 +17,12 @@ Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/release
 4. Verify all eight digits on both computers. Confirm only a matching code from a computer you recognize. Remote input is off at launch. When enabled, mouse coordinates map to the shared screen, but the keyboard controls the host's focused application, including applications on other screens.
 5. For Extend, drag a window across the selected desktop edge. On the receiver, move to the top edge to reveal controls. The receiver can request a mode or resolution change. The sender must approve and both sides must pair again.
 6. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on macOS to disconnect. The onscreen Disconnect button also ends the session.
+
+## Keeping a Mac awake during a session
+
+Starting with 0.1.4, Mirror and Extend request display sleep prevention automatically on the Mac. Leave the lid open. No settings change is required. The request ends when streaming stops.
+
+To check it, run `pmset -g assertions` on the Mac before pairing, during a session and after disconnecting. Look for **PrismDisplay active screen sharing** only during the session. Other apps may have their own requests. This feature addresses idle dimming and display sleep. Manual locks, battery protection and managed lock policies can still apply.
 
 ## If the other computer is missing
 

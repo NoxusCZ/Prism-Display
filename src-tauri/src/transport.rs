@@ -526,6 +526,10 @@ impl Network {
         let worker = thread::spawn(move || launch(media));
 
         let result = (|| {
+            // Both peers enter here only after mutual approval. Release before
+            // joining the media worker, even on a timeout or transport error.
+            #[cfg(target_os = "macos")]
+            let _awake = crate::display::DisplayAwake::acquire();
             let mut jitter = Jitter {
                 delay: if wired { 1 } else { 2 },
                 ..Default::default()

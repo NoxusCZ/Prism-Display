@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <VideoToolbox/VideoToolbox.h>
 #import <CoreImage/CoreImage.h>
@@ -16,6 +17,11 @@ struct Bounds {
 };
 static thread_local string problem;
 extern "C" const char *pd_error() { return problem.c_str(); }
+extern "C" IOReturn pd_prevent_display_sleep(IOPMAssertionID *idOut) {
+  return IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep,
+                                     kIOPMAssertionLevelOn,
+                                     CFSTR("PrismDisplay active screen sharing"), idOut);
+}
 @interface PDDescriptor : NSObject
 @property unsigned vendorID;
 @property unsigned productID;

@@ -11,6 +11,8 @@ use crate::{
 };
 #[cfg(target_os = "macos")]
 pub use macos::Display;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::DisplayAwake;
 use std::ffi::{c_char, c_void, CStr};
 #[repr(C)]
 #[derive(Default, Debug, Clone, Copy)]
