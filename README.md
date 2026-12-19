@@ -36,15 +36,22 @@ PrismDisplay streams a desktop directly between two computers on a local network
 
 ## Before you install
 
+> [!IMPORTANT]
+> **Extending a Windows desktop? Install the [Parsec Virtual Display Driver](#install-on-windows) first** on the PC whose desktop you want to extend. PrismDisplay setup does not include this driver. Skip it for **Mirror**, for a computer used only as the second screen, or when sharing from a Mac.
+
 - Put both computers on the same trusted IPv4 network. Use Wi-Fi or Ethernet. USB-C or Thunderbolt needs an active network bridge with an IP address on each end.
-- Start with **Mirror · 1920 × 1080 · 60 Hz**. Only a Windows **sender** using **Extend** needs the separate virtual display driver.
+- Start with **Mirror · 1920 × 1080 · 60 Hz** to check the connection.
 - **[Download the preview](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.2)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
 
 ## Install on Windows
 
 **Windows 10 or 11, x64** with WebView2, Media Foundation and a Direct3D 11 GPU capable of H.264 decoding.
 
-**With an installer** — Run `PrismDisplay_0.1.2_x64-setup.exe`, follow the installation wizard, then launch PrismDisplay from Start. If Windows asks about network access, allow it only on a trusted private network.
+1. **Install the Parsec Virtual Display Driver (Windows sender using Extend only).** In [Parsec](https://parsec.app/downloads), open **Settings → Host → Virtual Displays**. Select **Download Parsec Virtual Display Driver**, run the downloaded installer and finish setup. See [Parsec’s illustrated instructions](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation). If PrismDisplay is already installed, you can add the driver separately before using Extend.
+2. **Install PrismDisplay.** Run `PrismDisplay_0.1.2_x64-setup.exe` and follow the wizard.
+3. **Launch PrismDisplay** from Start. If Windows asks about network access, allow it only on a trusted private network.
+
+Windows Extend is experimental. Parsec documents the driver for its own sessions. Compatibility with PrismDisplay still needs hands-on verification. Start with **1920 × 1080 at 60 Hz** and choose a mode the driver supports.
 
 <details>
 <summary><strong>Build the Windows installer from source</strong></summary>
@@ -64,8 +71,6 @@ npm.cmd run release -- --bundles nsis
 Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`. To run the compiled app directly, open `src-tauri\target\release\prism-display.exe`.
 
 </details>
-
-**For Extend on a Windows sender** — Follow [Parsec’s Virtual Display Driver installation guide](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation). PrismDisplay uses an independently installed compatible driver and can select only modes that the driver exposes. The PrismDisplay installer leaves the driver unchanged.
 
 ## Install on macOS
 
@@ -102,7 +107,7 @@ Open `src-tauri/target/release/bundle/dmg/` to find the disk image. You can also
 ## Connect two computers
 
 1. **Open PrismDisplay on both computers.** Leave the receiver on the main screen. Its local IP address appears at the bottom.
-2. **Choose Mirror or Extend on the sender.** For Extend, open **Display settings**, drag display **2** to the correct edge of display **1**, then select **Save settings**.
+2. **Choose Mirror or Extend on the sender.** Windows senders need the [Parsec driver](#install-on-windows) before choosing Extend. For Extend, open **Display settings**, drag display **2** to the correct edge of display **1**, then select **Save settings**.
 3. **Choose the receiver** under **Nearby devices** and select **Connect**. If the list is empty, choose **Connect by IP** and enter the receiver’s IPv4 address.
 4. **Compare all eight digits** on both screens. Check the device, mode and input permission. Select **Codes match** on both computers only if the codes agree. Cancel an unexpected request.
 5. **Use the display.** The receiver goes fullscreen. In Extend, drag a window across the edge you selected. If the laptop sits to your left, place display **2** on the left and drag through the left edge.
