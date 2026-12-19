@@ -290,6 +290,8 @@ The `mod.rs` files define shared interfaces. Platform-specific Rust files connec
 
 ## Development and testing
 
+See the [v0.1.6 recovery report](qa/v0.1.6.md) for five-minute UHD and QHD tests with Windows socket error 10035.
+
 The [v0.1.3 installer report](qa/v0.1.3.md) covers the universal Mac download and signature checks. The [v0.1.2 connection report](qa/v0.1.2.md) covers discovery, the retry dialog, TCP fallback and the limits of local testing.
 
 See the [v0.1.1 performance report](qa/v0.1.1.md) for measured frame rates, latency and remaining hardware checks. The [original review](qa/README.md) includes the baseline and instructions for running the test scripts.
