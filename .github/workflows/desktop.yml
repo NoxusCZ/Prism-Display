@@ -25,27 +25,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  rename:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Normalize PrismDisplay release titles'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Remove the Preview suffix from existing titles only
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for version in 0.1.1 0.1.2 0.1.3; do
-            title="PrismDisplay $version"
-            data=$(gh api "repos/NoxusCZ/Prism-Display/releases/tags/v$version")
-            current=$(jq -r .name <<< "$data")
-            if [[ "$current" == "$title" ]]; then continue; fi
-            [[ "$current" == "$title · Preview" ]]
-            id=$(jq -er .id <<< "$data")
-            gh api --method PATCH "repos/NoxusCZ/Prism-Display/releases/$id" -f name="$title" --jq .name
-          done
-
   package:
     strategy:
       fail-fast: false
