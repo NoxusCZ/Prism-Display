@@ -7,14 +7,14 @@
 <p align="center"><strong>Use a second computer as an extra monitor or a fullscreen mirror.</strong></p>
 
 <p align="center">
-  <img alt="Version 0.1.2" src="https://img.shields.io/badge/version-0.1.2-8266e8?style=flat-square">
+  <img alt="Version 0.1.3" src="https://img.shields.io/badge/version-0.1.3-8266e8?style=flat-square">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-3286c9?style=flat-square">
   <img alt="In development" src="https://img.shields.io/badge/status-in%20development-c88d28?style=flat-square">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-636675?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.2"><strong>Download v0.1.2 preview</strong></a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.3"><strong>Download v0.1.3 preview</strong></a> ·
   <a href="#install-on-windows">Windows</a> ·
   <a href="#install-on-macos">macOS</a> ·
   <a href="#connect-two-computers">First connection</a> ·
@@ -32,7 +32,7 @@ PrismDisplay streams a desktop directly between two computers on a local network
 | **Mirror** | The receiver shows a copy of the sender’s primary screen. | Show someone a presentation or check your first connection. |
 
 > [!IMPORTANT]
-> **Preview · v0.1.2** — Windows Mirror passed local capture, encrypted video transfer, decoding and presentation tests. The [build workflow](.github/workflows/desktop.yml) checks Windows x64 and both Mac architectures. Live Mac capture, virtual display integration and streaming between physical computers still need verification. Refresh rates are targets.
+> **Preview · v0.1.3** — Windows Mirror passed local capture, encrypted video transfer, decoding and presentation tests. The [build workflow](.github/workflows/desktop.yml) checks Windows x64 and both Mac architectures. Live Mac capture, virtual display integration and streaming between physical computers still need verification. Refresh rates are targets.
 
 ## Before you install
 
@@ -41,14 +41,14 @@ PrismDisplay streams a desktop directly between two computers on a local network
 
 - Put both computers on the same trusted IPv4 network. Use Wi-Fi or Ethernet. USB-C or Thunderbolt needs an active network bridge with an IP address on each end.
 - Start with **Mirror · 1920 × 1080 · 60 Hz** to check the connection.
-- **[Download the preview](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.2)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
+- **[Download the preview](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.3)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
 
 ## Install on Windows
 
 **Windows 10 or 11, x64** with WebView2, Media Foundation and a Direct3D 11 GPU capable of H.264 decoding.
 
 1. **For Extend on a Windows sender, install the driver with Parsec.** If the Virtual Display Driver is already installed, skip to step 2. Otherwise, [download Parsec for Windows](https://parsec.app/downloads) and run the installer. On the [component selection screen](https://support.parsec.app/hc/en-us/articles/32381368159124-Install-Parsec-App-on-Windows), make sure **Virtual Display Driver** is checked, then finish setup. If you previously installed Parsec without the driver, [add it separately](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation).
-2. **Install PrismDisplay.** Run `PrismDisplay_0.1.2_x64-setup.exe` and follow the wizard.
+2. **Install PrismDisplay.** Run `PrismDisplay_0.1.3_x64-setup.exe` and follow the wizard.
 3. **Launch PrismDisplay** from Start. If Windows asks about network access, allow it only on a trusted private network.
 
 Windows Extend is experimental. Parsec documents the driver for its own sessions. Compatibility with PrismDisplay still needs hands-on verification. Start with **1920 × 1080 at 60 Hz** and choose a mode the driver supports.
@@ -76,7 +76,14 @@ Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`.
 
 **macOS 14 or later** with Metal. The Mac implementation is experimental.
 
-**With a disk image** — Check **Apple menu → About This Mac**. Download the `aarch64.dmg` for Apple silicon or the `x64.dmg` for Intel. Open the image, drag **PrismDisplay** into **Applications**, eject the disk image and launch the app from Applications.
+**One download for Apple silicon and Intel.** macOS selects the native version for your Mac.
+
+1. Quit any running copy of PrismDisplay. [Download the universal Mac installer](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.3/PrismDisplay_0.1.3_universal.dmg).
+2. Open the disk image and drag **PrismDisplay** onto **Applications**. Choose **Replace** if you are upgrading.
+3. Eject the disk image. Open **PrismDisplay** from **Applications**.
+
+> [!WARNING]
+> If macOS says the app is damaged, stop. Compare the download with [the published checksum](RELEASE.md#verify-the-download). Discard a mismatched file. If the warning persists with a matching file, [report the exact message and your macOS version](https://github.com/NoxusCZ/Prism-Display/issues). Keep macOS security protections enabled.
 
 <details>
 <summary><strong>Build the Mac app and disk image from source</strong></summary>
@@ -89,10 +96,11 @@ Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`.
 git clone https://github.com/NoxusCZ/Prism-Display.git
 cd Prism-Display
 npm ci
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 bash packaging/macos.sh
 ```
 
-Open `src-tauri/target/release/bundle/dmg/` to find the disk image. You can also copy `src-tauri/target/release/bundle/macos/PrismDisplay.app` directly to Applications. Signing and notarization for distribution require the publisher’s credentials.
+Find the universal disk image in `src-tauri/target/release/bundle/dmg/`. The build applies an ad hoc signature to the final app by default. This checks integrity without verifying publisher identity. [Developer ID signing and notarization](SETUP.md#publisher-signing) require the publisher’s credentials.
 
 </details>
 
@@ -269,7 +277,7 @@ The `mod.rs` files define shared interfaces. Platform-specific Rust files connec
 
 ## Development and testing
 
-The [v0.1.2 connection report](qa/v0.1.2.md) covers discovery, the retry dialog, TCP fallback and the limits of local testing.
+The [v0.1.3 installer report](qa/v0.1.3.md) covers the universal Mac download and signature checks. The [v0.1.2 connection report](qa/v0.1.2.md) covers discovery, the retry dialog, TCP fallback and the limits of local testing.
 
 See the [v0.1.1 performance report](qa/v0.1.1.md) for measured frame rates, latency and remaining hardware checks. The [original review](qa/README.md) includes the baseline and instructions for running the test scripts.
 
@@ -309,7 +317,7 @@ When [reporting an issue](https://github.com/NoxusCZ/Prism-Display/issues), incl
 
 ## Code signing policy
 
-**The v0.1.2 preview is unsigned.** PrismDisplay is seeking free Windows signing through [SignPath.io](https://signpath.io/) with a certificate from the [SignPath Foundation](https://signpath.org/). No certificate has been issued to this project. Check the notes for each release before installing.
+**The v0.1.3 Windows preview is unsigned. The Mac app is ad hoc signed and has no Apple notarization.** PrismDisplay is seeking free Windows signing through [SignPath.io](https://signpath.io/) with a certificate from the [SignPath Foundation](https://signpath.org/). No certificate has been issued to this project. Check the notes for each release before installing.
 
 [NoxusCZ](https://github.com/NoxusCZ) maintains the repository, reviews contributions and approves signing requests. Only Windows builds from reviewed source in this repository built by [GitHub Actions](.github/workflows/desktop.yml) are eligible for signing. The maintainer must verify the source revision, product name, version and build checks before approving a request. Third-party drivers are installed separately.
 

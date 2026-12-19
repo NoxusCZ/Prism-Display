@@ -4,10 +4,10 @@ PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 ne
 
 ## Install the preview
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.2) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.3) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
 - **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
-- **macOS 14+** — In **About This Mac**, check for Apple silicon (`aarch64.dmg`) or Intel (`x64.dmg`). Open the matching disk image, drag PrismDisplay to Applications, eject the disk image and launch the app from Applications.
+- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.3_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
 
 ## First connection
 
@@ -62,10 +62,11 @@ npm run desktop
 To create the application and disk image on a Mac with Xcode and Python 3 installed, run
 
 ```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
 bash packaging/macos.sh
 ```
 
-Find the results under `src-tauri/target/release/bundle/`. Distribution signing and notarization require the publisher's own credentials.
+Find the disk image under `src-tauri/target/release/bundle/dmg/` and the app under `src-tauri/target/universal-apple-darwin/release/bundle/macos/`. The default ad hoc signature seals the app bundle. Distribution signing and notarization require the publisher's own credentials.
 
 ## Transport and performance
 
@@ -106,6 +107,6 @@ $env:PRISM_TEST_SECONDS = '30'
 cargo test --manifest-path src-tauri/Cargo.toml --release --locked --lib windows_stream_matrix -- --ignored --nocapture
 ```
 
-The test checks pairing, continued traffic and presentation to a hidden window. It does not measure screen-to-screen delay. The [release workflow](.github/workflows/desktop.yml) runs the non-capture tests, installs and removes the Windows build, verifies and mounts both Mac images, and checks startup on each system.
+The test checks pairing, continued traffic and presentation to a hidden window. It does not measure screen-to-screen delay. The [release workflow](.github/workflows/desktop.yml) runs the non-capture tests, installs and removes the Windows build, verifies and mounts the same universal image on Apple silicon and Intel, and checks startup on each system.
 
 Before a stable release, verify Mac permissions, Windows driver compatibility and live two-computer playback in both directions. Check display removal on disconnect and on loss of the peer, sustained 60/120 Hz, and input release after focus changes. The two-second watchdog signals shutdown. Driver and OS teardown can take additional time.
