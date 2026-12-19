@@ -7,7 +7,11 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 | Windows 10 or 11, x64 | `PrismDisplay_0.1.4_x64-setup.exe` | Run Setup and launch PrismDisplay from Start. Requires WebView2, Media Foundation and a Direct3D 11 GPU with H.264 decoding. |
 | Apple silicon and Intel Macs, macOS 14+ | `PrismDisplay_0.1.4_universal.dmg` | Quit any previous copy. Open the image, drag PrismDisplay onto Applications, replace the old app and eject the image. Launch from Applications. |
 
-One Mac download includes native code for both chip families. Grant Local Network access when prompted. A Mac sharing its screen needs Screen Recording. Accessibility is needed only for remote control.
+**First launch on Mac** — Open **PrismDisplay** from **Applications**. If macOS cannot verify the developer or check the app for malicious software, dismiss the alert. Only proceed if you trust the source and have verified the checksum below. Go to **System Settings → Privacy & Security → Security**. Beside the PrismDisplay message, click **Open Anyway**, then **Open** if prompted. Leave **Allow apps downloaded from** unchanged.
+
+**Stop if macOS reports damage, detects malware or says the app will damage your computer.** See [Apple’s guide to security alerts](https://support.apple.com/en-us/102445).
+
+**Mac permissions** — Grant Local Network access when prompted. A Mac sharing its screen needs Screen Recording. Accessibility is needed only for remote control.
 
 **Extend** creates a second desktop. A Windows sender needs a separately installed compatible [Parsec Virtual Display Driver](https://support.parsec.app/hc/en-us/articles/32381368159124-Install-Parsec-App-on-Windows). Mac Extend uses a private system API and is experimental. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on Mac to disconnect.
 

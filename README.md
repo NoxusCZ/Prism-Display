@@ -82,8 +82,17 @@ Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`.
 2. Open the disk image and drag **PrismDisplay** onto **Applications**. Choose **Replace** if you are upgrading.
 3. Eject the disk image. Open **PrismDisplay** from **Applications**.
 
+### If macOS cannot verify PrismDisplay
+
+This version has no Apple notarization. If the app opens normally, skip these steps. If macOS says it cannot verify the developer or check the app for malicious software, follow [Apple’s instructions](https://support.apple.com/en-us/102445) only if you trust the source and have [verified the download](RELEASE.md#verify-the-download).
+
+1. Dismiss the warning after trying to open **PrismDisplay** from **Applications**.
+2. Open **Apple menu → System Settings → Privacy & Security** and scroll down to **Security**.
+3. Find the message naming **PrismDisplay** near **Allow apps downloaded from**. Leave that setting unchanged. Click **Open Anyway** beside the message.
+4. Confirm **Open** if prompted. macOS saves the exception for this app.
+
 > [!WARNING]
-> If macOS says the app is damaged, stop. Compare the download with [the published checksum](RELEASE.md#verify-the-download). Discard a mismatched file. If the warning persists with a matching file, [report the exact message and your macOS version](https://github.com/NoxusCZ/Prism-Display/issues). Keep macOS security protections enabled.
+> **Stop if macOS reports damage, detects malware or says the app will damage your computer.** Do not use Open Anyway for those alerts. Discard a mismatched download. If the warning persists with a matching file, [report the exact message and your macOS version](https://github.com/NoxusCZ/Prism-Display/issues).
 
 <details>
 <summary><strong>Build the Mac app and disk image from source</strong></summary>

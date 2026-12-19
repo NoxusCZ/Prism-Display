@@ -9,6 +9,14 @@ Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/release
 - **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
 - **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.4_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
 
+### If macOS cannot verify PrismDisplay
+
+Try opening **Applications → PrismDisplay** first. If macOS cannot verify the developer or check the app for malicious software, dismiss the warning. Only proceed if you trust the source and have [verified the download](RELEASE.md#verify-the-download).
+
+Open **System Settings → Privacy & Security**, scroll to **Security** and find the message naming **PrismDisplay**. Click **Open Anyway**, then **Open** if prompted. Leave **Allow apps downloaded from** unchanged.
+
+If macOS reports damage, detects malware or says the app will damage your computer, stop and leave the app closed. See [Apple’s guide to Mac security alerts](https://support.apple.com/en-us/102445).
+
 ## First connection
 
 1. Open PrismDisplay on both computers. Connect them to a trusted LAN or an existing USB Ethernet or Thunderbolt network bridge. A charging cable alone does not provide a network.
