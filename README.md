@@ -261,6 +261,8 @@ The `mod.rs` files define shared interfaces. Platform-specific Rust files connec
 
 ## Development and testing
 
+See the [v0.1.0 test report and code review](qa/README.md) for measured frame rates, packet loss and recovery results, test scripts and remaining hardware checks.
+
 After `npm ci`, run `npm run desktop` to launch the full app with live frontend updates. On Windows PowerShell, use `npm.cmd` in place of `npm`. The `npm run dev` command alone starts the browser interface without native discovery or screen capture.
 
 Run these checks from the repository root with Rustfmt and Clippy installed.

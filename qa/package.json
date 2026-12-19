@@ -1,0 +1,8 @@
+{
+  "name": "prism-display-ui-checks",
+  "version": "0.1.0",
+  "private": true,
+  "devDependencies": {
+    "jsdom": "27.4.0"
+  }
+}
