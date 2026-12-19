@@ -47,7 +47,7 @@ PrismDisplay streams a desktop directly between two computers on a local network
 
 **Windows 10 or 11, x64** with WebView2, Media Foundation and a Direct3D 11 GPU capable of H.264 decoding.
 
-1. **Install the Parsec Virtual Display Driver (Windows sender using Extend only).** In [Parsec](https://parsec.app/downloads), open **Settings → Host → Virtual Displays**. Select **Download Parsec Virtual Display Driver**, run the downloaded installer and finish setup. See [Parsec’s illustrated instructions](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation). If PrismDisplay is already installed, you can add the driver separately before using Extend.
+1. **For Extend on a Windows sender, install the driver with Parsec.** If the Virtual Display Driver is already installed, skip to step 2. Otherwise, [download Parsec for Windows](https://parsec.app/downloads) and run the installer. On the [component selection screen](https://support.parsec.app/hc/en-us/articles/32381368159124-Install-Parsec-App-on-Windows), make sure **Virtual Display Driver** is checked, then finish setup. If you previously installed Parsec without the driver, [add it separately](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation).
 2. **Install PrismDisplay.** Run `PrismDisplay_0.1.2_x64-setup.exe` and follow the wizard.
 3. **Launch PrismDisplay** from Start. If Windows asks about network access, allow it only on a trusted private network.
 
