@@ -67,13 +67,22 @@ jobs:
           if ($files.Count -ne 1) { throw 'Expected one installer' }
           7z t $files[0].FullName
           if ($LASTEXITCODE) { exit 1 }
+          # Tauri changes the bundle type marker while building NSIS, then
+          # restores the portable file. Compare the installed bytes to the
+          # payload that actually shipped inside this installer.
+          $payload = Join-Path $env:RUNNER_TEMP 'PrismDisplayPayload'
+          7z x $files[0].FullName "-o$payload" -y
+          if ($LASTEXITCODE) { exit 1 }
+          $bundled = @(Get-ChildItem -LiteralPath $payload -File -Recurse -Filter 'prism-display.exe')
+          if ($bundled.Count -ne 1) { throw 'Expected one bundled app' }
+          $expected = (Get-FileHash -LiteralPath $bundled[0].FullName).Hash
           $root = Join-Path $env:RUNNER_TEMP 'PrismDisplayInstallTest'
           if (Test-Path -LiteralPath $root) { throw 'Expected a fresh install directory' }
           $install = Start-Process -FilePath $files[0].FullName -ArgumentList '/S',"/D=$root" -WindowStyle Hidden -PassThru -Wait
           if ($install.ExitCode) { throw "Install failed ($($install.ExitCode))" }
           $exe = Join-Path $root 'prism-display.exe'
-          $expected = (Get-FileHash src-tauri/target/release/prism-display.exe).Hash
           if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) { throw 'Executable mismatch' }
+          Write-Host "Verified installed application $expected"
           $app = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
           if ($app.WaitForExit(5000)) { throw "App exited at startup ($($app.ExitCode))" }
           $null = $app.CloseMainWindow()

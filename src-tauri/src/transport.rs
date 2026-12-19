@@ -369,7 +369,15 @@ impl Network {
                     }
                     Action::Stop | Action::Quit => {
                         self.quit = matches!(cmd, Action::Quit);
-                        ch.send(&self.socket, Control::Stop(String::new()), false)?;
+                        // The normal heartbeat watchdog only runs after pairing.
+                        // Space out stop packets so a lost datagram does not
+                        // leave the other side waiting for the pairing timeout.
+                        for attempt in 0..3 {
+                            if attempt != 0 {
+                                thread::sleep(Duration::from_millis(5));
+                            }
+                            ch.send(&self.socket, Control::Stop(String::new()), false)?;
+                        }
                         return Ok(());
                     }
                     _ => {}
@@ -656,6 +664,68 @@ pub(crate) mod tests {
     #[test]
     fn view_only_blocks_input() {
         assert!(paired_transfer(None, false).is_none());
+    }
+
+    #[test]
+    fn repeated_pair_and_decline() {
+        let endpoint = || {
+            let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let mut me = crate::discovery::local();
+            me.ip = Ipv4Addr::LOCALHOST.to_string();
+            me.port = socket.local_addr().unwrap().port();
+            let (tx, actions) = bounded(8);
+            let status = Arc::<Mutex<Status>>::default();
+            let network = Network {
+                me: me.clone(),
+                socket,
+                size: [1920, 1080],
+                actions,
+                status: status.clone(),
+                app: None,
+                quit: false,
+                measurements: None,
+                launch: Arc::new(|_| panic!("No capture without consent from both sides")),
+            };
+            (me, tx, status, thread::spawn(|| network.run()))
+        };
+        let (_, a, sa, ha) = endpoint();
+        let (peer, b, sb, hb) = endpoint();
+        let config = DisplayConfig {
+            width: 1920,
+            height: 1080,
+            hidpi: false,
+            mode: Mode::Mirror,
+            refresh_rate: 60,
+            position: Position { x: 1, y: 0 },
+        };
+        for i in 0..100 {
+            a.send(Action::Connect(
+                peer.clone(),
+                Settings {
+                    control: false,
+                    native: false,
+                    config,
+                },
+            ))
+            .unwrap();
+            wait(&sa, "pair");
+            wait(&sb, "pair");
+            assert_eq!(sa.lock().unwrap().code, sb.lock().unwrap().code);
+            let (confirm, status, cancel) = if i % 2 == 0 {
+                (&a, &sa, &b)
+            } else {
+                (&b, &sb, &a)
+            };
+            confirm.send(Action::Confirm).unwrap();
+            wait(status, "waiting");
+            cancel.send(Action::Stop).unwrap();
+            wait(&sa, "idle");
+            wait(&sb, "idle");
+        }
+        a.send(Action::Quit).unwrap();
+        b.send(Action::Quit).unwrap();
+        ha.join().unwrap();
+        hb.join().unwrap();
     }
 
     pub(crate) fn paired_transfer(frame: Option<&[u8]>, control: bool) -> Option<Vec<u8>> {
