@@ -27,6 +27,8 @@ On a Mac, check **Apple menu → About This Mac** to identify the chip. Grant Lo
 
 ### Verify the download
 
+[Code signing policy](https://github.com/NoxusCZ/Prism-Display#code-signing-policy) · [Privacy policy](https://github.com/NoxusCZ/Prism-Display/blob/main/PRIVACY.md)
+
 Compare the result with the matching line in `SHA256SUMS.txt`. From the download directory, run `Get-FileHash .\PrismDisplay_0.1.2_x64-setup.exe -Algorithm SHA256` in PowerShell or `shasum -a 256 PrismDisplay_0.1.2_*.dmg` in Terminal.
 
 [Setup and troubleshooting](https://github.com/NoxusCZ/Prism-Display/blob/v0.1.2/README.md) · [Report an issue](https://github.com/NoxusCZ/Prism-Display/issues)

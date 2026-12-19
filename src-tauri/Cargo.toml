@@ -2,6 +2,7 @@
 name = "prism-display"
 version = "0.1.2"
 edition = "2021"
+license = "MIT"
 build = "build.rs"
 
 [features]

@@ -10,7 +10,7 @@
   <img alt="Version 0.1.2" src="https://img.shields.io/badge/version-0.1.2-8266e8?style=flat-square">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-3286c9?style=flat-square">
   <img alt="In development" src="https://img.shields.io/badge/status-in%20development-c88d28?style=flat-square">
-  <a href="https://polyformproject.org/licenses/noncommercial/1.0.0"><img alt="PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-636675?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-636675?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -302,6 +302,14 @@ To exercise all six presets on Windows, see the [extended test instructions](SET
 
 When [reporting an issue](https://github.com/NoxusCZ/Prism-Display/issues), include both operating systems, which computer sent the video, the display mode, resolution, refresh rate, connection type and steps to reproduce it. Remove pairing codes, IP addresses and private screen content.
 
+## Code signing policy
+
+**The v0.1.2 preview is unsigned.** PrismDisplay is seeking free Windows signing through [SignPath.io](https://signpath.io/) with a certificate from the [SignPath Foundation](https://signpath.org/). No certificate has been issued to this project. Check the notes for each release before installing.
+
+[NoxusCZ](https://github.com/NoxusCZ) maintains the repository, reviews contributions and approves signing requests. Only Windows builds from reviewed source in this repository built by [GitHub Actions](.github/workflows/desktop.yml) are eligible for signing. The maintainer must verify the source revision, product name, version and build checks before approving a request. Third-party drivers are installed separately.
+
+Read the [privacy policy](PRIVACY.md) for details about automatic network discovery and what a paired computer can receive.
+
 ## License
 
-[PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0).
+PrismDisplay source from this change forward is available under the [MIT License](LICENSE). For older releases through v0.1.2, see the license in the corresponding tag. Third-party components retain their own licenses.
