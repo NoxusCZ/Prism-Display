@@ -199,12 +199,12 @@ extern "C" int pd_next(Capture *c, unsigned ms, void **texture) {
     ComPtr<IDXGIResource> res;
     HRESULT hr = c->dup->AcquireNextFrame(ms, &info, &res);
     if (hr == DXGI_ERROR_WAIT_TIMEOUT) {
-      // Refresh static content after a lost keyframe without reading pixels back.
-      if (!c->texture || GetTickCount64() - c->updated < 250)
+      // A zero timeout samples the latest GPU snapshot at a fixed presentation deadline.
+      if (!c->texture || (ms && GetTickCount64() - c->updated < 250))
         return 0;
       *texture = c->texture.Get();
       c->updated = GetTickCount64();
-      return 1;
+      return 2;
     }
     check(hr, "Desktop changed. Reconnect to resume");
     c->acquired = true;

@@ -89,6 +89,7 @@ fn disruption_and_reconnect() {
         .unwrap();
     #[derive(PartialEq)]
     enum Stage {
+        Decline,
         Clean,
         Loss,
         PauseSender,
@@ -101,6 +102,7 @@ fn disruption_and_reconnect() {
         let (mut forwarded, mut dropped, mut duplicated, mut burst, mut interrupted) =
             (0usize, 0, 0, 0, 0);
         let mut state = Stage::Clean;
+        let mut declined = 0;
         loop {
             if let Ok(n) = stage.try_recv() {
                 state = n;
@@ -112,6 +114,10 @@ fn disruption_and_reconnect() {
                 continue;
             };
             assert!(src == sender || src == receiver);
+            if state == Stage::Decline && src == receiver && len > 32 && declined < 3 {
+                declined += 1;
+                continue;
+            }
             if state == Stage::Offline {
                 interrupted += 1;
                 continue;
@@ -137,6 +143,7 @@ fn disruption_and_reconnect() {
             proxy.send_to(&buf[..len], dest).unwrap();
         }
         println!("Large packets {forwarded}, intentional drops {dropped}, duplicates {duplicated}, burst drops {burst}, outage drops {interrupted}");
+        assert_eq!(declined, 3);
         assert!(dropped > 0 && duplicated > 0 && burst > 0 && interrupted > 0);
     });
     let call = || {
@@ -162,17 +169,20 @@ fn disruption_and_reconnect() {
     call();
     a.send(Action::Confirm).unwrap();
     wait_for(&sa, "waiting");
+    tx_stage.send(Stage::Decline).unwrap();
+    thread::sleep(Duration::from_millis(150));
     b.send(Action::Stop).unwrap();
     wait_for(&sa, "idle");
     wait_for(&sb, "idle");
     assert!(rx.try_recv().is_err());
+    tx_stage.send(Stage::Clean).unwrap();
     call();
     confirm();
     let sample = || {
         let s = rx.recv_timeout(Duration::from_secs(3)).unwrap();
         println!(
-            "fps {:.1}, observed missing slices {:.2}%",
-            s.fps, s.packet_loss_pct
+            "fps {:.1}, observed missing slices {:.2}%, encoder target {:.1} Mbps",
+            s.fps, s.packet_loss_pct, s.target_mbps
         );
         s.fps
     };

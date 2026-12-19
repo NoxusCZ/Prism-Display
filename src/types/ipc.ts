@@ -51,6 +51,11 @@ export type HidEvent =
   | { type: "KeyEvent"; code: string; down: boolean }
   | { type: "GestureZoom"; scale: number };
 export interface TelemetryStats {
+  source_fps: number;
+  queue_ms: number;
+  skipped: number;
+  retransmits: number;
+  target_mbps: number;
   fps: number;
   encode_ms: number;
   network_ms: number;

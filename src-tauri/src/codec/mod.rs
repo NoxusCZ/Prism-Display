@@ -36,6 +36,13 @@ impl Drop for Decoder {
     }
 }
 impl Encoder {
+    pub fn set_bitrate(&mut self, bits: u32) {
+        extern "C" {
+            fn pd_bitrate(ctx: *mut c_void, bits: u32);
+        }
+        unsafe { pd_bitrate(self.0, bits) }
+    }
+
     unsafe fn submit(&mut self, texture: *mut c_void, key: bool) -> ResultOf<Vec<u8>> {
         let mut p = std::ptr::null();
         let len = pd_encode(self.0, texture, key, &mut p);

@@ -73,7 +73,13 @@ pub enum HidEvent {
     },
 }
 #[derive(Clone, Copy, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct TelemetryStats {
+    pub source_fps: f32,
+    pub queue_ms: f32,
+    pub skipped: u32,
+    pub retransmits: u32,
+    pub target_mbps: f32,
     pub fps: f32,
     pub encode_ms: f32,
     pub network_ms: f32,

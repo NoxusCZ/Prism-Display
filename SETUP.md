@@ -4,7 +4,7 @@ PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 ne
 
 ## Install the preview
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.0) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.1) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These preview builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
 - **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
 - **macOS 14+** — In **About This Mac**, check for Apple silicon (`aarch64.dmg`) or Intel (`x64.dmg`). Open the matching disk image, drag PrismDisplay to Applications, eject the disk image and launch the app from Applications.
@@ -61,13 +61,13 @@ Find the results under `src-tauri/target/release/bundle/`. Distribution signing 
 
 ## Transport and performance
 
-H.264 Annex B access units move over a dedicated video channel multiplexed with control traffic on one UDP socket. The 23-byte video header uses big-endian integers. Each slice carries up to 1,120 bytes. One XOR parity slice per ten data slices supports single-loss recovery. A short retransmission cache supports NACKs. The receiver adjusts its target buffer between 2 and 12 ms and requests keyframes after unrecovered loss.
+H.264 Annex B access units move over a dedicated video channel multiplexed with control traffic on one UDP socket. The 23-byte video header uses big-endian integers. Each slice carries up to 1,120 bytes. One XOR parity slice per ten data slices supports single-loss recovery. A short retransmission cache supports NACKs. The receiver adjusts its target buffer between 1 and 12 ms and requests keyframes after unrecovered loss.
 
 Control records use JSON with a binary sequence prefix. Key and button changes are acknowledged and ordered. Mouse motion is sent without retries. The initial exchange uses ephemeral X25519 keys, HKDF-SHA256 and an on-screen comparison code. Subsequent packets use directional ChaCha20-Poly1305 keys and a replay window. The protocol has not received an independent security audit.
 
 The Windows sender prefers a hardware Media Foundation transform. If unavailable, it reads the converted NV12 texture back for software encoding. The receiver uses GPU video processing. On macOS the receiver imports IOSurface-backed frames and renders with Core Image and Metal. Native C++ and Objective-C++ are compiled by Cargo alongside the Rust modules.
 
-The HUD shows measured throughput and frame cadence. The latency figure is an **estimate** from encoder and decoder timing, half of the heartbeat round trip, and the target jitter buffer. It excludes scanout and does not measure glass-to-glass latency. Static desktops can produce fewer frames. Actual resolution and cadence depend on GPU, display mode and network capacity. Bridge detection uses interface names and link-local addresses. Other connections display LAN because the app does not verify the Wi-Fi generation.
+The HUD shows measured throughput and frame cadence. The latency figure is an **estimate** from encoder and decoder timing, half of the heartbeat round trip, and sampled queue and reassembly time. It excludes scanout and does not measure glass-to-glass latency. At 60 Hz, unchanged images can repeat. Hover over the statistics to compare fresh captures with output FPS. Actual resolution and cadence depend on GPU, display mode and network capacity. Bridge detection uses interface names and link-local addresses. Other connections display LAN because the app does not verify the Wi-Fi generation.
 
 ## Verification
 

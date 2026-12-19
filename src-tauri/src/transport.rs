@@ -54,7 +54,8 @@ pub struct Media {
     pub input: Receiver<HidEvent>,
     pub send: Sender<Frame>,
     pub receive: Receiver<Frame>,
-    pub timing: Sender<f32>,
+    pub timing: Sender<(f32, f32, bool)>,
+    pub rate: Arc<std::sync::atomic::AtomicU32>,
     pub pointer: Sender<[f32; 2]>,
 }
 type Launch = Arc<dyn Fn(Media) -> ResultOf<()> + Send + Sync>;
@@ -161,6 +162,23 @@ impl Channel {
             }
         }
         out
+    }
+}
+fn next_rate(bits: u32, ceiling: u32, peer: &TelemetryStats, clean: &mut u8) -> u32 {
+    if peer.packet_loss_pct > 1. || peer.skipped > 1 {
+        *clean = 0;
+        (bits * 4 / 5).max(3_000_000)
+    } else if peer.packet_loss_pct < 0.2 && peer.skipped == 0 {
+        *clean += 1;
+        if *clean >= 4 {
+            *clean = 0;
+            (bits + 1_000_000).min(ceiling)
+        } else {
+            bits
+        }
+    } else {
+        *clean = 0;
+        bits
     }
 }
 pub struct Network {
@@ -369,14 +387,22 @@ impl Network {
                     }
                     Action::Stop | Action::Quit => {
                         self.quit = matches!(cmd, Action::Quit);
-                        // The normal heartbeat watchdog only runs after pairing.
-                        // Space out stop packets so a lost datagram does not
-                        // leave the other side waiting for the pairing timeout.
-                        for attempt in 0..3 {
-                            if attempt != 0 {
-                                thread::sleep(Duration::from_millis(5));
+                        // Reliable controls are acknowledged by Channel::receive.
+                        ch.send(&self.socket, Control::Stop(String::new()), true)?;
+                        let stop = ch.seq;
+                        let until = Instant::now() + Duration::from_millis(180);
+                        while ch.inflight.contains_key(&stop) && Instant::now() < until {
+                            if let Ok((n, peer)) = self.socket.recv_from(&mut b) {
+                                if peer == addr {
+                                    ch.receive(
+                                        &self.socket,
+                                        &mut b[..n],
+                                        &mut Jitter::default(),
+                                        false,
+                                    );
+                                }
                             }
-                            ch.send(&self.socket, Control::Stop(String::new()), false)?;
+                            ch.retry(&self.socket)?;
                         }
                         return Ok(());
                     }
@@ -427,8 +453,11 @@ impl Network {
         let launch = self.launch.clone();
         let key = Arc::new(AtomicBool::new(true));
         let (input, events) = bounded(512);
-        let (send, outgoing) = bounded(3);
-        let (incoming, receive) = bounded(4);
+        let (send, outgoing) = bounded(1);
+        let cfg = settings.config;
+        let ceiling = (cfg.width * cfg.height / 6 * cfg.refresh_rate).clamp(6_000_000, 65_000_000);
+        let rate = Arc::new(std::sync::atomic::AtomicU32::new(ceiling));
+        let (incoming, receive) = bounded(2);
         let (timing, timings) = bounded(100);
         let (pointer, pointers) = bounded(4);
         let media = Media {
@@ -437,6 +466,7 @@ impl Network {
             stopped: dog.stopped.clone(),
             key: key.clone(),
             input: events,
+            rate: rate.clone(),
             send,
             receive,
             timing,
@@ -448,7 +478,7 @@ impl Network {
         let s = &self.socket;
         let result = (|| {
             let mut jitter = Jitter {
-                delay: if wired { 2 } else { 6 },
+                delay: if wired { 1 } else { 2 },
                 ..Default::default()
             };
             let start = Instant::now();
@@ -461,6 +491,10 @@ impl Network {
             let mut bytes = 0;
             let mut count = 0;
             let mut stats = TelemetryStats::default();
+            let mut fresh = 0;
+            let mut clean = 0;
+            let mut sender_queue = 0.;
+            let mut receiver_queue = 0.;
             let mut last_key = start;
             s.set_nonblocking(true)?;
             loop {
@@ -508,6 +542,8 @@ impl Network {
                         id += 1;
                         count += 1;
                         stats.encode_ms = f.encode_ms;
+                        fresh += u32::from(!f.repeated);
+                        sender_queue = f.queued.elapsed().as_secs_f32() * 1000.;
                         let parts = video::split(&f, id, now);
                         for part in &parts {
                             ch.cipher.seal_into(part, &mut datagram);
@@ -533,7 +569,12 @@ impl Network {
                         jitter.request_key = false;
                         last_key = Instant::now();
                     }
-                    for ms in timings.try_iter() {
+                    for (ms, wait, shown) in timings.try_iter() {
+                        receiver_queue = wait;
+                        if !shown {
+                            jitter.skipped += 1;
+                            continue;
+                        }
                         count += 1;
                         stats.decode_ms = ms;
                     }
@@ -545,18 +586,32 @@ impl Network {
                     if !host {
                         stats.packet_loss_pct =
                             100. * jitter.missing as f32 / jitter.slices.max(1) as f32;
+                        stats.skipped = std::mem::take(&mut jitter.skipped);
                         jitter.missing = 0;
                         jitter.slices = 0;
                     }
-                    stats.total_latency_ms =
-                        stats.encode_ms + stats.network_ms + stats.decode_ms + jitter.delay as f32;
+                    if host {
+                        stats.source_fps = fresh as f32 / sec;
+                        fresh = 0;
+                        stats.target_mbps = rate.load(Ordering::Relaxed) as f32 / 1e6;
+                    }
+                    stats.queue_ms = if host { sender_queue } else { receiver_queue };
+                    stats.total_latency_ms = stats.encode_ms
+                        + stats.network_ms
+                        + stats.decode_ms
+                        + sender_queue
+                        + receiver_queue;
                     ch.send(s, Control::Stats(stats), false)?;
+                    stats.queue_ms = sender_queue + receiver_queue;
                     #[cfg(test)]
                     if let Some(sink) = &self.measurements {
                         let _ = sink.try_send(stats);
                     }
                     if let Some(app) = &self.app {
                         let _ = app.emit("telemetry-update", stats);
+                    }
+                    if host {
+                        stats.retransmits = 0;
                     }
                     last = Instant::now();
                     bytes = 0;
@@ -589,6 +644,7 @@ impl Network {
                                 if let Some((_, saved)) = cache.iter().find(|f| f.0 == n) {
                                     for index in parts.into_iter().take(100) {
                                         if let Some(p) = saved.get(index as usize) {
+                                            stats.retransmits += 1;
                                             ch.cipher.seal_into(p, &mut datagram);
                                             bytes += s.send_to(&datagram, ch.addr)?;
                                         }
@@ -608,9 +664,20 @@ impl Network {
                             }
                             Control::Stats(peer) => {
                                 if host {
+                                    receiver_queue = peer.queue_ms;
+                                    stats.skipped = peer.skipped;
+                                    let bits = rate.load(Ordering::Relaxed);
+                                    rate.store(
+                                        next_rate(bits, ceiling, &peer, &mut clean),
+                                        Ordering::Relaxed,
+                                    );
                                     stats.decode_ms = peer.decode_ms;
                                     stats.packet_loss_pct = peer.packet_loss_pct
                                 } else {
+                                    sender_queue = peer.queue_ms;
+                                    stats.retransmits = peer.retransmits;
+                                    stats.target_mbps = peer.target_mbps;
+                                    stats.source_fps = peer.source_fps;
                                     stats.encode_ms = peer.encode_ms;
                                 }
                             }
@@ -664,6 +731,28 @@ pub(crate) mod tests {
     #[test]
     fn view_only_blocks_input() {
         assert!(paired_transfer(None, false).is_none());
+    }
+
+    #[test]
+    fn bitrate_backs_off_and_recovers_gradually() {
+        let mut clean = 0;
+        let mut peer = TelemetryStats {
+            skipped: 2,
+            ..Default::default()
+        };
+        let cap = 20_000_000;
+        let mut rate = next_rate(cap, cap, &peer, &mut clean);
+        assert_eq!(rate, 16_000_000);
+        peer.skipped = 0;
+        for _ in 0..4 {
+            rate = next_rate(rate, cap, &peer, &mut clean);
+        }
+        assert_eq!(rate, 17_000_000);
+        peer.packet_loss_pct = 3.;
+        for _ in 0..40 {
+            rate = next_rate(rate, cap, &peer, &mut clean);
+        }
+        assert_eq!(rate, 3_000_000);
     }
 
     #[test]
@@ -761,6 +850,8 @@ pub(crate) mod tests {
                                     bytes: bytes.to_vec(),
                                     key: true,
                                     encode_ms: 0.,
+                                    queued: Instant::now(),
+                                    repeated: false,
                                 })
                                 .unwrap();
                         } else {
@@ -944,12 +1035,20 @@ pub(crate) mod tests {
                 assert_eq!(out.len(), seconds);
                 assert!(sent.len() >= seconds - 1);
                 let fps = out.iter().map(|s| s.fps).sum::<f32>() / out.len() as f32;
+                let mut delays: Vec<_> = out[2..].iter().map(|s| s.total_latency_ms).collect();
+                delays.sort_by(f32::total_cmp);
+                let steady = &out[2..];
+                println!("after 2s startup: {:.2} fps, min {:.2}, estimated latency p50 {:.2} p95 {:.2} p99 {:.2} ms",
+                    steady.iter().map(|s|s.fps).sum::<f32>()/steady.len() as f32,
+                    steady.iter().map(|s|s.fps).fold(f32::INFINITY,f32::min),
+                    delays[delays.len()/2],delays[delays.len()*95/100],delays[delays.len()*99/100]);
                 let avg = |f: fn(&TelemetryStats) -> f32| {
                     out[1..].iter().map(f).sum::<f32>() / (seconds - 1) as f32
                 };
                 let mut rates: Vec<_> = out.iter().map(|s| s.fps).collect();
                 rates.sort_by(f32::total_cmp);
                 println!("receiver {fps:.2} fps (min {:.2}, max {:.2}) | sampled encode {:.2} ms | sampled decode {:.2} ms | loss {:.3}% | {:.2} Mbps",rates[0],rates[seconds - 1],avg(|s|s.encode_ms),avg(|s|s.decode_ms),avg(|s|s.packet_loss_pct),avg(|s|s.bitrate_mbps));
+                println!("fresh {:.2} fps | mean estimated pipeline {:.2} ms | queue {:.2} ms | skipped {}",avg(|s|s.source_fps),avg(|s|s.total_latency_ms),avg(|s|s.queue_ms),out.iter().map(|s|s.skipped).sum::<u32>());
                 assert_eq!(host.state, "active");
                 assert_eq!(receiver.state, "active");
                 assert!(out[1..].iter().all(|s| s.fps > 0. && s.bitrate_mbps > 0.));

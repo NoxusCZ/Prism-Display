@@ -5,6 +5,9 @@
 #include <codecapi.h>
 #include <wmcodecdsp.h>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
+#include <wrl/implements.h>
 struct Media {
   HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   Media() { check(MFStartup(MF_VERSION), "Start Media Foundation"); }
@@ -123,10 +126,13 @@ struct Transform {
   }
   void push(IMFMediaBuffer *b) {
     auto s = sampleWith(b);
+    submit(s.Get());
+  }
+  void submit(IMFSample *s) {
     s->SetSampleTime(pts);
     s->SetSampleDuration(duration);
     pts += duration;
-    check(mft->ProcessInput(input, s.Get(), 0), "Submit frame");
+    check(mft->ProcessInput(input, s, 0), "Submit frame");
   }
   HRESULT pull(ComPtr<IMFSample> &s) {
     MFT_OUTPUT_STREAM_INFO info = {};
@@ -151,11 +157,56 @@ struct Transform {
     }
   }
 };
+// A callback owns no encoder pointer. A late completion after a timeout
+// can safely release its result even if the encoder has been replaced.
+struct EncoderEvent final : Microsoft::WRL::RuntimeClass<
+    Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>, IMFAsyncCallback> {
+  mutex lock;
+  condition_variable ready;
+  ComPtr<IMFAsyncResult> completion;
+  bool expired = false;
+  STDMETHODIMP GetParameters(DWORD *, DWORD *) override { return E_NOTIMPL; }
+  STDMETHODIMP Invoke(IMFAsyncResult *result) override {
+    lock_guard<mutex> guard(lock);
+    if (!expired) {
+      completion = result;
+      ready.notify_one();
+    }
+    return S_OK;
+  }
+  HRESULT wait(IMFMediaEventGenerator *events, IMFMediaEvent **event, ULONGLONG until) {
+    auto hr = events->BeginGetEvent(this, nullptr);
+    if (FAILED(hr)) return hr;
+    unique_lock<mutex> guard(lock);
+    auto now = GetTickCount64();
+    if (!ready.wait_for(guard, chrono::milliseconds(until > now ? until - now : 0),
+                        [this] { return completion.Get() != nullptr; })) {
+      expired = true;
+      return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+    }
+    auto result = std::move(completion);
+    guard.unlock();
+    return events->EndGetEvent(result.Get(), event);
+  }
+};
 struct Encoder : Transform {
   Capture *cap = nullptr;
   Processor processor;
   ComPtr<IMFMediaEventGenerator> events;
   int credit = 0;
+  ComPtr<ID3D11Texture2D> softwareSurface, staging;
+  ComPtr<IMFVideoSampleAllocatorEx> pool;
+  void preparePool(IMFMediaType *type) {
+    // Let Media Foundation return a sample only once the encoder releases it.
+    ComPtr<IMFAttributes> attrs;
+    ComPtr<IMFVideoSampleAllocatorEx> allocator;
+    if (SUCCEEDED(MFCreateAttributes(&attrs, 1)) &&
+        SUCCEEDED(attrs->SetUINT32(MF_SA_D3D11_BINDFLAGS, D3D11_BIND_RENDER_TARGET)) &&
+        SUCCEEDED(MFCreateVideoSampleAllocatorEx(IID_PPV_ARGS(&allocator))) &&
+        SUCCEEDED(allocator->SetDirectXManager(manager.Get())) &&
+        SUCCEEDED(allocator->InitializeSampleAllocatorEx(2, 5, attrs.Get(), type)))
+      pool = allocator;
+  }
   vector<BYTE> bytes, headers;
   void configure(bool hw) {
     auto w = cap->width, h = cap->height, hz = cap->hz;
@@ -167,7 +218,11 @@ struct Encoder : Transform {
     target->SetUINT32(MF_MT_AVG_BITRATE, clamp(w * h / 6 * hz, 6000000u, 65000000u));
     target->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High);
     check(mft->SetOutputType(output, target.Get(), 0), "Configure H.264 output");
-    check(mft->SetInputType(input, format(MFVideoFormat_NV12, w, h, hz).Get(), 0), "Configure NV12 input");
+    auto source = format(MFVideoFormat_NV12, w, h, hz);
+    check(mft->SetInputType(input, source.Get(), 0), "Configure NV12 input");
+    pool.Reset();
+    if (hw)
+      preparePool(source.Get());
     if (hw)
       check(mft.As(&events), "Missing MFT events");
     start();
@@ -225,11 +280,9 @@ struct Encoder : Transform {
         return true;
       }
       ComPtr<IMFMediaEvent> e;
-      auto hr = events->GetEvent(MF_EVENT_FLAG_NO_WAIT, &e);
-      if (hr == MF_E_NO_EVENTS_AVAILABLE) {
-        this_thread::yield();
-        continue;
-      }
+      auto callback = Microsoft::WRL::Make<EncoderEvent>();
+      if (!callback) throw runtime_error("Unable to allocate encoder event.");
+      auto hr = callback->wait(events.Get(), &e, until);
       check(hr, "Encoder events");
       MediaEventType type;
       e->GetType(&type);
@@ -252,19 +305,41 @@ struct Encoder : Transform {
     d.Format = DXGI_FORMAT_NV12;
     d.BindFlags = D3D11_BIND_RENDER_TARGET;
     ComPtr<ID3D11Texture2D> nv;
-    check(cap->device->CreateTexture2D(&d, nullptr, &nv), "NV12 surface");
-    processor.convert(frame, 0, nv.Get());
+    ComPtr<IMFSample> pooled;
     ComPtr<IMFMediaBuffer> buffer;
+    if (pool && SUCCEEDED(pool->AllocateSample(&pooled))) {
+      ComPtr<IMFDXGIBuffer> dx;
+      D3D11_TEXTURE2D_DESC desc = {};
+      if (SUCCEEDED(pooled->GetBufferByIndex(0, &buffer)) && SUCCEEDED(buffer.As(&dx)) &&
+          SUCCEEDED(dx->GetResource(IID_PPV_ARGS(&nv))))
+        nv->GetDesc(&desc);
+      if (desc.ArraySize != 1 || desc.Width != w || desc.Height != h ||
+          desc.Format != DXGI_FORMAT_NV12 || !(desc.BindFlags & D3D11_BIND_RENDER_TARGET)) {
+        nv.Reset();
+        buffer.Reset();
+        pooled.Reset();
+        pool.Reset();
+      }
+    }
+    // The CPU path copies out before returning. Hardware MFTs may retain the input.
+    if (!events && softwareSurface)
+      nv = softwareSurface;
+    else if (!nv) {
+      check(cap->device->CreateTexture2D(&d, nullptr, &nv), "NV12 surface");
+      if (!events) softwareSurface = nv;
+    }
+    processor.convert(frame, 0, nv.Get());
     if (events) {
-      check(MFCreateDXGISurfaceBuffer(__uuidof(ID3D11Texture2D), nv.Get(), 0, FALSE, &buffer),
-            "Wrap GPU texture");
+      if (!pooled)
+        check(MFCreateDXGISurfaceBuffer(__uuidof(ID3D11Texture2D), nv.Get(), 0, FALSE, &buffer),
+              "Wrap GPU texture");
       buffer->SetCurrentLength(w * h * 3 / 2);
     } else {
       d.Usage = D3D11_USAGE_STAGING;
       d.BindFlags = 0;
       d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-      ComPtr<ID3D11Texture2D> staging;
-      check(cap->device->CreateTexture2D(&d, nullptr, &staging), "Software encoder staging");
+      if (!staging)
+        check(cap->device->CreateTexture2D(&d, nullptr, &staging), "Software encoder staging");
       cap->context->CopyResource(staging.Get(), nv.Get());
       buffer = memory(w * h * 3 / 2);
       D3D11_MAPPED_SUBRESOURCE map = {};
@@ -280,7 +355,10 @@ struct Encoder : Transform {
     waitEvent(true);
     if (key)
       set(CODECAPI_AVEncVideoForceKeyFrame, TRUE);
-    push(buffer.Get());
+    if (pooled)
+      submit(pooled.Get());
+    else
+      push(buffer.Get());
     waitEvent(false);
     ComPtr<IMFSample> result;
     auto hr = pull(result);
@@ -317,6 +395,9 @@ extern "C" Encoder *pd_encoder(Capture *c) {
     problem = e.what();
     return nullptr;
   }
+}
+extern "C" void pd_bitrate(Encoder *e, unsigned bits) {
+  e->set(CODECAPI_AVEncCommonMeanBitRate, bits);
 }
 extern "C" int pd_encode(Encoder *e, ID3D11Texture2D *t, bool key, const BYTE **data) {
   try {

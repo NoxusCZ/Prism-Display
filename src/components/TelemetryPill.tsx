@@ -7,9 +7,15 @@ export function TelemetryPill({ wired }: { wired: boolean }) {
       className="pill flex items-center"
       title={
         s
-          ? "Estimated latency including encode, network, buffering and decode · " +
-            s.packet_loss_pct.toFixed(1) +
-            "% packet loss"
+          ? [
+              Math.round(s.source_fps) + " fresh captures/s",
+              s.queue_ms.toFixed(1) + " ms in queues and reassembly",
+              s.packet_loss_pct.toFixed(1) + "% missing fragments",
+              s.skipped + " skipped frames",
+              s.retransmits + " retransmitted fragments",
+              s.target_mbps.toFixed(1) + " Mbps encoder target",
+              "Latency estimate excludes capture wait and display scanout",
+            ].join("\n")
           : "Waiting for statistics"
       }
     >

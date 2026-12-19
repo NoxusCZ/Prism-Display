@@ -205,8 +205,13 @@ extern "C" void pd_close(Capture *c) {
 }
 extern "C" int pd_next(Capture *c, unsigned ms, void **texture) {
   if (dispatch_semaphore_wait(c->frames->ready,
-                              dispatch_time(DISPATCH_TIME_NOW, int64_t(ms) * NSEC_PER_MSEC)))
+                              dispatch_time(DISPATCH_TIME_NOW, int64_t(ms) * NSEC_PER_MSEC))) {
+    if (!ms && c->current) {
+      *texture = c->current;
+      return 2;
+    }
     return 0;
+  }
   @synchronized(c->frames) {
     if (c->frames->failed) {
       problem = "Screen capture ended.";

@@ -3,10 +3,10 @@ struct Surface {
   id<MTLDevice> device = nil;
   id<MTLCommandQueue> queue = nil;
   CIContext *ci = nil;
-  CVMetalTextureCacheRef cache = nullptr;
+  CGColorSpaceRef color = CGColorSpaceCreateDeviceRGB();
   ~Surface() {
-    if (cache)
-      CFRelease(cache);
+    if (color)
+      CGColorSpaceRelease(color);
     CAMetalLayer *old = layer;
     dispatch_async(dispatch_get_main_queue(), ^{
       [old removeFromSuperlayer];
@@ -17,8 +17,7 @@ extern "C" Surface *pd_surface(void *view, unsigned, unsigned) {
   @autoreleasepool {
     auto s = make_unique<Surface>();
     s->device = MTLCreateSystemDefaultDevice();
-    if (!s->device ||
-        CVMetalTextureCacheCreate(nullptr, nullptr, s->device, nullptr, &s->cache) != kCVReturnSuccess) {
+    if (!s->device || !s->color) {
       problem = "Metal unavailable.";
       return nullptr;
     }
@@ -49,13 +48,6 @@ extern "C" int pd_present(Surface *s, CVPixelBufferRef frame) {
       return 0;
     auto pixels = drawable.texture;
     CGRect output = CGRectMake(0, 0, pixels.width, pixels.height);
-    CVMetalTextureRef luma = nullptr;
-    if (CVMetalTextureCacheCreateTextureFromImage(
-            nullptr, s->cache, frame, nullptr, MTLPixelFormatR8Unorm, CVPixelBufferGetWidthOfPlane(frame, 0),
-            CVPixelBufferGetHeightOfPlane(frame, 0), 0, &luma) != kCVReturnSuccess) {
-      problem = "Metal could not import the decoded surface.";
-      return -1;
-    }
     CIImage *img = [CIImage imageWithCVPixelBuffer:frame];
     auto size = img.extent.size;
     double scale = MIN(output.size.width / size.width, output.size.height / size.height);
@@ -64,12 +56,9 @@ extern "C" int pd_present(Surface *s, CVPixelBufferRef frame) {
                                             (output.size.height - size.height * scale) * .5)];
     img = [img imageByCompositingOverImage:[CIImage imageWithColor:[CIColor blackColor]]];
     auto cmd = [s->queue commandBuffer];
-    CGColorSpaceRef color = CGColorSpaceCreateDeviceRGB();
-    [s->ci render:img toMTLTexture:pixels commandBuffer:cmd bounds:output colorSpace:color];
-    CGColorSpaceRelease(color);
+    [s->ci render:img toMTLTexture:pixels commandBuffer:cmd bounds:output colorSpace:s->color];
     [cmd presentDrawable:drawable];
     [cmd commit];
-    CFRelease(luma);
     return 1;
   }
 }

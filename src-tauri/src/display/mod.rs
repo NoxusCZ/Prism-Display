@@ -53,6 +53,7 @@ pub(crate) fn failure() -> Error {
 pub struct Native {
     pub(crate) ptr: *mut c_void,
     bounds: Bounds,
+    pub repeated: bool,
 }
 impl Native {
     fn new(c: DisplayConfig) -> ResultOf<Self> {
@@ -75,7 +76,11 @@ impl Native {
         if ptr.is_null() {
             return Err(failure());
         }
-        Ok(Self { ptr, bounds })
+        Ok(Self {
+            ptr,
+            bounds,
+            repeated: false,
+        })
     }
 }
 impl Drop for Native {
@@ -88,7 +93,10 @@ impl FrameCapturer for Native {
         let mut frame = std::ptr::null_mut();
         match unsafe { pd_next(self.ptr, timeout, &mut frame) } {
             0 => Ok(None),
-            1 => Ok(Some(frame)),
+            code @ (1 | 2) => {
+                self.repeated = code == 2;
+                Ok(Some(frame))
+            }
             _ => Err(failure()),
         }
     }

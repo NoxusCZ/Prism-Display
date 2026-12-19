@@ -49,29 +49,102 @@ fn is_idr(bytes: &[u8]) -> bool {
 pub(crate) fn share(m: Media) -> ResultOf<()> {
     let config = m.settings.config;
     let mut display = Display::mount(config)?;
-    let mut input = Input::new(display.bounds());
-    let mut encoder = Encoder::create(&display)?;
+
+    if !m.settings.control {
+        return capture(&m, &mut display);
+    }
+    let bounds = display.bounds();
+    std::thread::scope(|scope| {
+        let (quit, done) = crossbeam_channel::bounded::<()>(0);
+        let events = &m.input;
+        scope.spawn(move || {
+            let mut input=Input::new(bounds);
+            loop {
+                crossbeam_channel::select_biased! {
+                    recv(done) -> _ => break,
+                    recv(events) -> msg => {
+                        let Ok(first)=msg else{break};
+                        dispatch_input(std::iter::once(first).chain(events.try_iter().take(63)),|e|input.handle(e));
+                    }
+                }
+            }
+        });
+        let result = capture(&m, &mut display);
+        drop(quit);
+        result
+    })
+}
+use crate::protocol::HidEvent;
+#[test]
+fn coalescing_preserves_button_boundaries() {
+    let motion = |x| HidEvent::MouseMove { x, y: 0. };
+    let button = |down| HidEvent::MouseButton {
+        x: 0.,
+        y: 0.,
+        button: 0,
+        down,
+    };
+    let mut output = vec![];
+    dispatch_input(
+        [
+            motion(0.1),
+            motion(0.2),
+            button(true),
+            motion(0.3),
+            motion(0.4),
+            button(false),
+        ]
+        .into_iter(),
+        |e| output.push(e),
+    );
+    assert!(matches!(
+        output.as_slice(),
+        [
+            HidEvent::MouseMove { x: 0.2, .. },
+            HidEvent::MouseButton { down: true, .. },
+            HidEvent::MouseMove { x: 0.4, .. },
+            HidEvent::MouseButton { down: false, .. }
+        ]
+    ));
+}
+fn dispatch_input(events: impl Iterator<Item = HidEvent>, mut handle: impl FnMut(HidEvent)) {
+    let mut motion = None;
+    for event in events {
+        if matches!(event, HidEvent::MouseMove { .. }) {
+            motion = Some(event);
+            continue;
+        }
+        if let Some(e) = motion.take() {
+            handle(e)
+        }
+        handle(event)
+    }
+    if let Some(e) = motion {
+        handle(e)
+    }
+}
+fn capture(m: &Media, display: &mut Display) -> ResultOf<()> {
+    let config = m.settings.config;
+    let mut rate = m.rate.load(Ordering::Relaxed);
+    let mut encoder = Encoder::create(display)?;
     let interval = Duration::from_secs_f64(1. / config.refresh_rate as f64);
     let mut due = Instant::now();
     let mut index = 0;
     while !m.stopped.load(Ordering::Acquire) {
-        for evt in m.input.try_iter() {
-            if m.settings.control {
-                input.handle(evt)
-            }
-        }
         if let Some(wait) = due.checked_duration_since(Instant::now()) {
-            // Channel timeout waits can round up to a whole scheduler tick on
-            // Windows. Rust's sleep uses a high resolution timer there. Bound
-            // waits during remote control to keep pointer processing responsive.
-            std::thread::sleep(if m.settings.control {
-                wait.min(Duration::from_millis(2))
-            } else {
-                wait
-            });
-            continue;
+            std::thread::sleep(wait);
         }
-        let Some(texture) = display.acquire(4)? else {
+        let bits = m.rate.load(Ordering::Relaxed);
+        if bits != rate {
+            encoder.set_bitrate(bits);
+            rate = bits;
+        }
+        let timeout = if index > 0 && config.refresh_rate == 60 {
+            0
+        } else {
+            4
+        };
+        let Some(texture) = display.acquire(timeout)? else {
             continue;
         };
         #[cfg(windows)]
@@ -98,6 +171,8 @@ pub(crate) fn share(m: Media) -> ResultOf<()> {
             .try_send(Frame {
                 bytes,
                 key,
+                queued: Instant::now(),
+                repeated: display.repeated,
                 encode_ms: start.elapsed().as_secs_f32() * 1000.,
             })
             .is_err()
@@ -120,9 +195,12 @@ pub(crate) fn present_stream(m: Media, mut surface: Surface) -> ResultOf<()> {
         };
         let start = Instant::now();
         if let Some(texture) = decoder.decode(&frame.bytes)? {
-            if unsafe { surface.present(texture)? } {
-                let _ = m.timing.try_send(start.elapsed().as_secs_f32() * 1000.);
-            }
+            let shown = unsafe { surface.present(texture)? };
+            let _ = m.timing.try_send((
+                start.elapsed().as_secs_f32() * 1000.,
+                start.duration_since(frame.queued).as_secs_f32() * 1000.,
+                shown,
+            ));
         }
     }
     Ok(())

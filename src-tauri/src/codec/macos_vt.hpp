@@ -86,6 +86,11 @@ extern "C" Encoder *pd_encoder(Capture *c) {
   }
 }
 extern "C" void pd_encoder_free(Encoder *e) { delete e; }
+extern "C" void pd_bitrate(Encoder *e, unsigned bits) {
+  @autoreleasepool {
+    VTSessionSetProperty(e->session, kVTCompressionPropertyKey_AverageBitRate, (__bridge CFNumberRef)@(bits));
+  }
+}
 extern "C" int pd_encode(Encoder *e, CVPixelBufferRef t, bool key, const uint8_t **data) {
   @autoreleasepool {
     try {

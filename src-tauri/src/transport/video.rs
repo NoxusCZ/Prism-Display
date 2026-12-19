@@ -9,6 +9,8 @@ pub struct Frame {
     pub bytes: Vec<u8>,
     pub key: bool,
     pub encode_ms: f32,
+    pub queued: Instant,
+    pub repeated: bool,
 }
 fn xor(target: &mut [u8], src: &[u8]) {
     for (a, b) in target.iter_mut().zip(src) {
@@ -100,6 +102,7 @@ pub struct Jitter {
     pub(super) last: u32,
     pub delay: u64,
     pub missing: usize,
+    pub skipped: u32,
     pub slices: usize,
     pub request_key: bool,
     pub(super) waiting_for_key: bool,
@@ -140,6 +143,7 @@ impl Jitter {
         }
         if self.queue.len() > 8 {
             let (id, dropped) = self.queue.pop_first().unwrap();
+            self.skipped = self.skipped.saturating_add(id.saturating_sub(self.last));
             self.last = id;
             self.slices += dropped.parts.len();
             self.missing += dropped.repaired + dropped.parts.len() - dropped.received;
@@ -185,12 +189,16 @@ impl Jitter {
                 self.slices += f.parts.len();
                 self.invalidate();
                 self.queue.remove(&id);
+                self.skipped = self.skipped.saturating_add(id.saturating_sub(self.last));
                 self.last = id;
                 return (None, None);
             }
         }
         let f = self.queue.remove(&id).unwrap();
         let gap = self.last == 0 || self.last + 1 != id;
+        self.skipped = self
+            .skipped
+            .saturating_add(id.saturating_sub(self.last + 1));
         self.last = id;
         self.missing += f.repaired;
         self.slices += f.parts.len();
@@ -200,11 +208,12 @@ impl Jitter {
             self.waiting_for_key = false;
             self.request_key = false;
         } else if gap || self.waiting_for_key {
+            self.skipped = self.skipped.saturating_add(1);
             self.invalidate();
             return (None, None);
         }
         if id % 40 == 0 {
-            self.delay = self.delay.saturating_sub(1).max(2)
+            self.delay = self.delay.saturating_sub(1).max(1)
         }
         let mut bytes = Vec::with_capacity(f.received * SLICE);
         for part in f.parts.into_iter().flatten() {
@@ -215,6 +224,8 @@ impl Jitter {
                 bytes,
                 key: f.key,
                 encode_ms: 0.,
+                queued: f.start,
+                repeated: false,
             }),
             None,
         )
@@ -226,6 +237,8 @@ fn repairs_tail_and_out_of_order() {
         bytes: (0..12509).map(|i| i as u8).collect(),
         key: true,
         encode_ms: 0.,
+        queued: Instant::now(),
+        repeated: false,
     };
     let packets = split(&frame, 1, 1);
     let mut q = Jitter::default();
@@ -243,6 +256,8 @@ fn nack_for_double_loss() {
         bytes: vec![1; 9000],
         key: true,
         encode_ms: 0.,
+        queued: Instant::now(),
+        repeated: false,
     };
     let p = split(&frame, 1, 1);
     let mut q = Jitter::default();
@@ -267,6 +282,8 @@ fn loss_reorder_and_duplicate_stress() {
                 .collect(),
             key: id == 1,
             encode_ms: 0.,
+            queued: Instant::now(),
+            repeated: false,
         };
         let n = len.div_ceil(SLICE);
         let packets = split(&frame, id, 0);
@@ -297,6 +314,8 @@ fn wait_for_idr_after_loss_or_timeout() {
                 bytes: vec![42; SLICE + 1],
                 key,
                 encode_ms: 0.,
+                queued: Instant::now(),
+                repeated: false,
             },
             id,
             0,
@@ -337,6 +356,8 @@ fn invalid_slices_and_queue_limits() {
         bytes: vec![1; SLICE + 1],
         key: true,
         encode_ms: 0.,
+        queued: Instant::now(),
+        repeated: false,
     };
     let mut q = Jitter::default();
     let mut p = split(&frame, 1, 0);

@@ -4,13 +4,21 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 
 | Your computer | Download under Assets | Install |
 | --- | --- | --- |
-| Windows 10 or 11, x64 | `PrismDisplay_0.1.0_x64-setup.exe` | Run Setup and launch PrismDisplay from Start. Requires WebView2, Media Foundation and a Direct3D 11 GPU with H.264 decoding. |
-| Mac with Apple silicon, macOS 14+ | `PrismDisplay_0.1.0_aarch64.dmg` | Open the image, drag PrismDisplay into Applications, eject the image and open the app. |
-| Mac with Intel, macOS 14+ | `PrismDisplay_0.1.0_x64.dmg` | Use the same steps as on Apple silicon. |
+| Windows 10 or 11, x64 | `PrismDisplay_0.1.1_x64-setup.exe` | Run Setup and launch PrismDisplay from Start. Requires WebView2, Media Foundation and a Direct3D 11 GPU with H.264 decoding. |
+| Mac with Apple silicon, macOS 14+ | `PrismDisplay_0.1.1_aarch64.dmg` | Open the image, drag PrismDisplay into Applications, eject the image and open the app. |
+| Mac with Intel, macOS 14+ | `PrismDisplay_0.1.1_x64.dmg` | Use the same steps as on Apple silicon. |
 
 On a Mac, check **Apple menu → About This Mac** to identify the chip. Grant Local Network access when prompted. A Mac sharing its screen needs Screen Recording. Accessibility is needed only for remote control.
 
 **Extend** creates a second desktop. A Windows sender needs a separately installed compatible [Parsec Virtual Display Driver](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation). Mac Extend uses a private system API and is experimental. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on Mac to disconnect.
+
+### Changes in 0.1.1
+
+- 60 Hz mode samples the latest desktop image at fixed intervals. An unchanged desktop can produce repeated frames. Hover over the statistics to check fresh captures, skipped frames and queue time.
+- Shorter video queues and adaptive bitrate targets help reduce delay when the connection is congested. Encoder support for live bitrate changes varies.
+- Remote input runs independently of video encoding. Consecutive pointer movements are combined while preserving key and button order.
+- Windows uses event-driven encoding and requests reusable GPU surfaces. Mac playback avoids an extra texture import.
+- Pairing cancellation now waits briefly for acknowledgement and retries if the message is lost.
 
 ### Preview limitations
 
@@ -20,6 +28,6 @@ On a Mac, check **Apple menu → About This Mac** to identify the chip. Grant Lo
 
 ### Verify the download
 
-Compare the result with the matching line in `SHA256SUMS.txt`. From the download directory, run `Get-FileHash .\PrismDisplay_0.1.0_x64-setup.exe -Algorithm SHA256` in PowerShell or `shasum -a 256 PrismDisplay_0.1.0_*.dmg` in Terminal.
+Compare the result with the matching line in `SHA256SUMS.txt`. From the download directory, run `Get-FileHash .\PrismDisplay_0.1.1_x64-setup.exe -Algorithm SHA256` in PowerShell or `shasum -a 256 PrismDisplay_0.1.1_*.dmg` in Terminal.
 
-[Setup and troubleshooting](https://github.com/NoxusCZ/Prism-Display/blob/v0.1.0/README.md) · [Report an issue](https://github.com/NoxusCZ/Prism-Display/issues)
+[Setup and troubleshooting](https://github.com/NoxusCZ/Prism-Display/blob/v0.1.1/README.md) · [Report an issue](https://github.com/NoxusCZ/Prism-Display/issues)
