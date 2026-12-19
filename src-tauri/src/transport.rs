@@ -104,6 +104,7 @@ impl Channel {
         };
         let mut b = seq.to_be_bytes().to_vec();
         b.extend(serde_json::to_vec(&c)?);
+        // Even a locally dropped reliable datagram must enter the retry queue.
         s.send_to(&self.cipher.seal(&b), self.addr)?;
         if reliable {
             self.inflight.insert(seq, (Instant::now(), b));
@@ -116,8 +117,11 @@ impl Channel {
         }
         for (t, b) in self.inflight.values_mut() {
             if t.elapsed() > Duration::from_millis(28) {
-                s.send_to(&self.cipher.seal(b), self.addr)?;
+                let sent = s.send_to(&self.cipher.seal(b), self.addr)?;
                 *t = Instant::now();
+                if sent == 0 {
+                    break;
+                }
             }
         }
         Ok(())
@@ -539,6 +543,8 @@ impl Network {
             };
             let start = Instant::now();
             let mut power_check = start;
+            let mut resume_video = start;
+            let mut next_cut = start;
             let mut ping = start;
             let mut last = start;
             let mut data = [0; 1600];
@@ -605,20 +611,46 @@ impl Network {
                             last_pointer = Instant::now();
                         }
                     }
-                    if let Ok(f) = outgoing.try_recv() {
+                    if Instant::now() < resume_video {
+                        if outgoing.try_recv().is_ok() {
+                            key.store(true, Ordering::Release);
+                        }
+                    } else if let Ok(f) = outgoing.try_recv() {
                         id += 1;
-                        count += 1;
                         stats.encode_ms = f.encode_ms;
-                        fresh += u32::from(!f.repeated);
                         sender_queue = f.queued.elapsed().as_secs_f32() * 1000.;
                         let parts = video::split(&f, id, now);
+                        let mut dropped = 0;
                         for part in &parts {
                             ch.cipher.seal_into(part, &mut datagram);
-                            bytes += s.send_to(&datagram, ch.addr)?;
+                            let sent = s.send_to(&datagram, ch.addr)?;
+                            bytes += sent;
+                            if sent == 0 {
+                                dropped += 1;
+                                // Let parity / NACK repair isolated drops. Under
+                                // sustained pressure leave room for heartbeats.
+                                if dropped >= 3 {
+                                    break;
+                                }
+                            }
                         }
-                        cache.push_back((id, parts));
-                        if cache.len() > 8 {
-                            cache.pop_front();
+                        if dropped >= 3 || parts.is_empty() {
+                            let blocked = Instant::now();
+                            resume_video = blocked + Duration::from_millis(25);
+                            key.store(true, Ordering::Release);
+                            clean = 0;
+                            if blocked >= next_cut {
+                                let bits = rate.load(Ordering::Relaxed);
+                                rate.store((bits * 4 / 5).max(3_000_000), Ordering::Relaxed);
+                                next_cut = blocked + Duration::from_secs(1);
+                            }
+                        } else {
+                            count += 1;
+                            fresh += u32::from(!f.repeated);
+                            cache.push_back((id, parts));
+                            if cache.len() > 8 {
+                                cache.pop_front();
+                            }
                         }
                     }
                 } else {
@@ -707,13 +739,17 @@ impl Network {
                                     (start.elapsed().as_micros() as u64).saturating_sub(t) as f32
                                         / 2000.;
                             }
-                            Control::Nack(n, parts) if host => {
+                            Control::Nack(n, parts) if host && Instant::now() >= resume_video => {
                                 if let Some((_, saved)) = cache.iter().find(|f| f.0 == n) {
                                     for index in parts.into_iter().take(100) {
                                         if let Some(p) = saved.get(index as usize) {
-                                            stats.retransmits += 1;
                                             ch.cipher.seal_into(p, &mut datagram);
-                                            bytes += s.send_to(&datagram, ch.addr)?;
+                                            let sent = s.send_to(&datagram, ch.addr)?;
+                                            if sent == 0 {
+                                                break;
+                                            }
+                                            stats.retransmits += 1;
+                                            bytes += sent;
                                         }
                                     }
                                 }
@@ -773,6 +809,8 @@ impl Network {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    mod pressure;
+    pub(super) use pressure::simulate_pressure;
     fn wait(s: &Mutex<Status>, state: &str) {
         let start = Instant::now();
         loop {

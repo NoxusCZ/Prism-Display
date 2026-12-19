@@ -4,10 +4,10 @@ PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 ne
 
 ## Install the preview
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.5) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.6) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
 - **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
-- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.5_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
+- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.6_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
 
 ### If macOS cannot verify PrismDisplay
 
@@ -28,11 +28,23 @@ If macOS reports damage, detects malware or says the app will damage your comput
 
 ## Keeping a Mac awake during a session
 
-Update the Mac to 0.1.5, quit older copies, then open PrismDisplay from Applications. Leave the lid open. During Mirror and Extend, the Mac checks its display request and renews playback activity every ten seconds. An updated Windows peer also requests that its own display and system stay awake. These requests end when streaming stops.
+Update the Mac to 0.1.6, quit older copies, then open PrismDisplay from Applications. Leave the lid open. During Mirror and Extend, the Mac checks its display request and renews playback activity every ten seconds. An updated Windows peer also requests that its own display and system stay awake. These requests end when streaming stops.
 
 On the receiver, move the pointer to the top of the screen. **Keep awake on** means the local request succeeded. **Keep awake retrying** means a request failed and PrismDisplay will try again. If the screen still fades, note the time until dimming, the macOS version, whether the Mac was plugged in and whether Touch ID was required. A screen saver or a separate lock policy can activate independently of display sleep.
 
 To check it, run `pmset -g assertions` on the Mac before pairing, during a session and after disconnecting. Look for **PrismDisplay active screen sharing** only during the session. Other apps may have their own requests. This feature addresses idle dimming and display sleep. Manual locks, battery protection and managed lock policies can still apply.
+
+## High-resolution streaming
+
+If you saw Windows error 10035 during QHD or UHD sharing, install 0.1.6 or newer on both computers, starting with the Windows sender. A temporarily busy UDP socket now causes a short retry or a skipped frame. The virtual display stays mounted while the connection recovers. No change to your firewall or driver is needed for this fix.
+
+If the session still ends, record the exact message on both devices, resolution, refresh rate, connection type and whether the receiver was still responsive. A sustained outage can still trigger the two-second heartbeat timeout. This releases the virtual display so windows do not stay on an unreachable screen.
+
+Developers can run a five-minute UHD test followed by a five-minute QHD test with the following command. The tests pair two localhost sockets, send synthetic video payloads at a target of 60 Hz and inject bursts of send failures every 12 seconds. They do not capture a desktop or mount a virtual monitor.
+
+```sh
+cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib pressure::long_session -- --ignored --nocapture
+```
 
 ## If the other computer is missing
 
