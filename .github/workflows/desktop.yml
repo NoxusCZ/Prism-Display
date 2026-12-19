@@ -25,29 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  mac-notes:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Document first launch on Mac and refresh v0.1.4 notes'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          endpoint=repos/NoxusCZ/Prism-Display/releases/489261211
-          gh api "$endpoint" > current.json
-          git show HEAD^:RELEASE.md > previous.md
-          jq -e --rawfile old previous.md '.tag_name == "v0.1.4" and ((.body | gsub("\r";"") | rtrimstr("\n")) == ($old | rtrimstr("\n")))' current.json
-          jq -n --rawfile body RELEASE.md '{body: $body}' | gh api --method PATCH "$endpoint" --input - > updated.json
-          jq -e --rawfile expected RELEASE.md '.body == $expected' updated.json
-
   package:
-    if: github.event.head_commit.message != 'Document first launch on Mac and refresh v0.1.4 notes'
     strategy:
       fail-fast: false
       matrix:
