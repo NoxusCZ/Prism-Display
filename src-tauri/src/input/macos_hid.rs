@@ -12,7 +12,7 @@ extern "C" {
     fn CGEventCreateScrollWheelEvent(src: Event, unit: u32, count: u32, dy: i32, ...) -> Event;
     fn CGEventPost(tap: u32, event: Event);
     fn CGWarpMouseCursorPosition(p: Point) -> i32;
-    fn CFRelease(obj: Event);
+    fn CFRelease(obj: *const c_void);
 }
 const NULL: Event = std::ptr::null_mut();
 unsafe fn post(e: Event) {
