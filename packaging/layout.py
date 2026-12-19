@@ -1,6 +1,6 @@
 import os
 
-files = [os.path.abspath("src-tauri/target/release/bundle/macos/PrismDisplay.app")]
+files = [os.path.abspath(os.environ["PRISM_APP"])]
 symlinks = {"Applications": "/Applications"}
 icon_locations = {"PrismDisplay.app": (153, 167), "Applications": (507, 167)}
 background = os.path.abspath("packaging/install.png")
