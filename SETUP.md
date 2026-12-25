@@ -2,12 +2,12 @@
 
 PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 network. The computer that starts the connection shares its screen. The other computer receives the video in a fullscreen window. Both run the same app.
 
-## Install the preview
+## Install PrismDisplay
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.6) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.7) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
-- **Windows x64** — Run the file ending in `x64-setup.exe` and start PrismDisplay from the Start menu.
-- **macOS 14+** — Quit PrismDisplay. Open `PrismDisplay_0.1.6_universal.dmg` on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
+- **Windows x64** — Run [`PrismDisplay_0.1.7_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_x64-setup.exe) and start PrismDisplay from the Start menu.
+- **macOS 14+** — Quit PrismDisplay. Open [`PrismDisplay_0.1.7_universal.dmg`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_universal.dmg) on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
 
 ### If macOS cannot verify PrismDisplay
 
@@ -22,13 +22,15 @@ If macOS reports damage, detects malware or says the app will damage your comput
 1. Open PrismDisplay on both computers. Connect them to a trusted LAN or an existing USB Ethernet or Thunderbolt network bridge. A charging cable alone does not provide a network.
 2. On the sending computer, choose **Mirror** to share the primary desktop or **Extend** to add a monitor. Start with **1920 × 1080 at 60 Hz**. Use the settings slider to change resolution, refresh rate, input permissions and monitor position.
 3. Choose the receiver under **Nearby devices**. If discovery is unavailable, choose **Connect by IP** and enter the receiver's local IPv4 address. With multiple network adapters, check that the address belongs to the network both computers share.
-4. Verify all eight digits on both computers. Confirm only a matching code from a computer you recognize. Remote input is off at launch. When enabled, mouse coordinates map to the shared screen, but the keyboard controls the host's focused application, including applications on other screens.
+4. Verify all eight digits on both computers. Confirm only a matching code from a computer you recognize. Remote input is off at launch. With normal remote control, mouse coordinates map to the shared screen, but the keyboard controls the host's focused application, including applications on other screens.
 5. For Extend, drag a window across the selected desktop edge. On the receiver, move to the top edge to reveal controls. The receiver can request a mode or resolution change. The sender must approve and both sides must pair again.
 6. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on macOS to disconnect. The onscreen Disconnect button also ends the session.
 
+For background clicks and scrolling during controller play, see [Game mode on Windows](README.md#game-mode-on-windows). Enable it before pairing. Some apps may still take focus.
+
 ## Keeping a Mac awake during a session
 
-Update the Mac to 0.1.6, quit older copies, then open PrismDisplay from Applications. Leave the lid open. During Mirror and Extend, the Mac checks its display request and renews playback activity every ten seconds. An updated Windows peer also requests that its own display and system stay awake. These requests end when streaming stops.
+Update the Mac to 0.1.7, quit older copies, then open PrismDisplay from Applications. Leave the lid open. During Mirror and Extend, the Mac checks its display request and renews playback activity every ten seconds. An updated Windows peer also requests that its own display and system stay awake. These requests end when streaming stops.
 
 On the receiver, move the pointer to the top of the screen. **Keep awake on** means the local request succeeded. **Keep awake retrying** means a request failed and PrismDisplay will try again. If the screen still fades, note the time until dimming, the macOS version, whether the Mac was plugged in and whether Touch ID was required. A screen saver or a separate lock policy can activate independently of display sleep.
 

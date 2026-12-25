@@ -4,31 +4,19 @@
 
 <h1 align="center">PrismDisplay</h1>
 
-### Trackpad controls · 0.1.7 test build
-
-The download links below point to the stable 0.1.6 release. For this branch, get the Windows and universal Mac installers from the same successful [desktop build](https://github.com/NoxusCZ/Prism-Display/actions/workflows/desktop.yml?query=branch%3Acodex%2Ftrackpad-game-mode). Update both computers before pairing.
-
-1. On the Windows PC, choose **Extend** and open **Display settings**. Extend requires the Parsec Virtual Display Driver.
-2. Enable **Allow remote input**. For normal use, leave **Game mode** off. You can move the Windows pointer, click, drag, scroll and type from the Mac. Clicking another app can pause a game.
-3. For controller play, turn **Game mode** on before connecting. Save, pair and move your browser window onto the extension. Focus your game on the PC, then use the Mac trackpad for left clicks and two-finger scrolling.
-
-Game mode sends background clicks and scroll messages to compatible Windows apps under the Mac pointer. It skips the foreground process, leaves the PC cursor alone and disables remote typing, dragging and right clicks. Some apps ignore these messages or activate themselves. Test in a practice match first. To keep Windows completely untouched, use **⌘ Tab** to browse in Safari on the Mac while PrismDisplay stays connected.
-
-Switching from Game mode to Mirror resets control to view only. Remote input also starts off each time PrismDisplay launches.
-
 <p align="center"><strong>Use a second computer as an extra monitor or a fullscreen mirror.</strong></p>
 
 <p align="center">
-  <img alt="Version 0.1.6" src="https://img.shields.io/badge/version-0.1.6-8266e8?style=flat-square">
+  <img alt="Version 0.1.7" src="https://img.shields.io/badge/version-0.1.7-8266e8?style=flat-square">
   <img alt="Windows and macOS" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-3286c9?style=flat-square">
   <img alt="In development" src="https://img.shields.io/badge/status-in%20development-c88d28?style=flat-square">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-636675?style=flat-square"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.6"><strong>Download v0.1.6</strong></a> ·
-  <a href="#install-on-windows">Windows</a> ·
-  <a href="#install-on-macos">macOS</a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.7"><strong>Download v0.1.7</strong></a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_x64-setup.exe">Windows x64 (.exe)</a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_universal.dmg">Universal Mac (.dmg)</a> ·
   <a href="#connect-two-computers">First connection</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#source-guide">Source guide</a> ·
@@ -44,7 +32,7 @@ PrismDisplay streams a desktop directly between two computers on a local network
 | **Mirror** | The receiver shows a copy of the sender’s primary screen. | Show someone a presentation or check your first connection. |
 
 > [!IMPORTANT]
-> **PrismDisplay v0.1.6** — Windows Mirror passed local capture, encrypted video transfer, decoding and presentation tests. The [build workflow](.github/workflows/desktop.yml) checks Windows x64 and both Mac architectures. Live Mac capture, virtual display integration and streaming between physical computers still need verification. Refresh rates are targets.
+> **PrismDisplay v0.1.7** — Update both computers to use [Game mode](#game-mode-on-windows). The [build workflow](.github/workflows/desktop.yml) checks Windows x64 and both Mac architectures. Live Mac capture, virtual display integration and streaming between physical computers still need verification. Refresh rates are targets.
 
 ## Before you install
 
@@ -53,14 +41,14 @@ PrismDisplay streams a desktop directly between two computers on a local network
 
 - Put both computers on the same trusted IPv4 network. Use Wi-Fi or Ethernet. USB-C or Thunderbolt needs an active network bridge with an IP address on each end.
 - Start with **Mirror · 1920 × 1080 · 60 Hz** to check the connection.
-- **[Download PrismDisplay](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.6)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
+- **[Download PrismDisplay](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.7)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
 
 ## Install on Windows
 
 **Windows 10 or 11, x64** with WebView2, Media Foundation and a Direct3D 11 GPU capable of H.264 decoding.
 
 1. **For Extend on a Windows sender, install the driver with Parsec.** If the Virtual Display Driver is already installed, skip to step 2. Otherwise, [download Parsec for Windows](https://parsec.app/downloads) and run the installer. On the [component selection screen](https://support.parsec.app/hc/en-us/articles/32381368159124-Install-Parsec-App-on-Windows), make sure **Virtual Display Driver** is checked, then finish setup. If you previously installed Parsec without the driver, [add it separately](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation).
-2. **Install PrismDisplay.** Run `PrismDisplay_0.1.6_x64-setup.exe` and follow the wizard.
+2. **Install PrismDisplay.** Run [`PrismDisplay_0.1.7_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_x64-setup.exe) and follow the wizard.
 3. **Launch PrismDisplay** from Start. If Windows asks about network access, allow it only on a trusted private network.
 
 Windows Extend is experimental. Parsec documents the driver for its own sessions. Compatibility with PrismDisplay still needs hands-on verification. Start with **1920 × 1080 at 60 Hz** and choose a mode the driver supports.
@@ -90,7 +78,7 @@ Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`.
 
 **One download for Apple silicon and Intel.** macOS selects the native version for your Mac.
 
-1. Quit any running copy of PrismDisplay. [Download the universal Mac installer](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.6/PrismDisplay_0.1.6_universal.dmg).
+1. Quit any running copy of PrismDisplay. [Download the universal Mac installer](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_universal.dmg).
 2. Open the disk image and drag **PrismDisplay** onto **Applications**. Choose **Replace** if you are upgrading.
 3. Eject the disk image. Open **PrismDisplay** from **Applications**.
 
@@ -158,7 +146,17 @@ Move the receiver’s pointer to the **top edge** to reveal the toolbar. Pin it 
 | Allow remote input | Off at launch | Sends mouse, scrolling and keyboard events from the receiver to the sender. |
 
 > [!WARNING]
-> **Keyboard input goes to the focused app on the sender**, even if that app is on another display. Pointer coordinates are limited to the shared screen. Enable remote input only for someone you trust.
+> **With normal remote control, keyboard input goes to the focused app on the sender**, even if that app is on another display. Pointer coordinates are limited to the shared screen. Enable remote input only for someone you trust.
+
+### Game mode on Windows
+
+If you play with a controller and want to scroll a browser on the second screen, try **Game mode**. This experimental option leaves the Windows pointer in place and sends left clicks and scrolling to compatible background apps.
+
+1. Install 0.1.7 on both machines. On the Windows PC, select **Extend** and open **Display settings**.
+2. Enable **Allow remote input**, then **Game mode**. Save and connect to the second computer.
+3. Move the browser window onto the extension and return focus to your game on the PC. On the Mac, click or scroll with two fingers.
+
+Some apps ignore background input or take focus and pause the game. Try it in a practice match first. Game mode disables remote typing, dragging and right clicks. For full trackpad and keyboard control, leave Game mode off. Switching from Game mode to Mirror resets control to view only.
 
 ### Reading the live statistics
 
@@ -345,7 +343,7 @@ When [reporting an issue](https://github.com/NoxusCZ/Prism-Display/issues), incl
 
 ## Code signing policy
 
-**The v0.1.6 Windows installer is unsigned. The Mac app is ad hoc signed and has no Apple notarization.** PrismDisplay is seeking free Windows signing through [SignPath.io](https://signpath.io/) with a certificate from the [SignPath Foundation](https://signpath.org/). No certificate has been issued to this project. Check the notes for each release before installing.
+**The v0.1.7 Windows installer is unsigned. The Mac app is ad hoc signed and has no Apple notarization.** PrismDisplay is seeking free Windows signing through [SignPath.io](https://signpath.io/) with a certificate from the [SignPath Foundation](https://signpath.org/). No certificate has been issued to this project. Check the notes for each release before installing.
 
 [NoxusCZ](https://github.com/NoxusCZ) maintains the repository, reviews contributions and approves signing requests. Only Windows builds from reviewed source in this repository built by [GitHub Actions](.github/workflows/desktop.yml) are eligible for signing. The maintainer must verify the source revision, product name, version and build checks before approving a request. Third-party drivers are installed separately.
 

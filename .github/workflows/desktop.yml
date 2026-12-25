@@ -2,7 +2,7 @@ name: Build and verify desktop installers
 
 on:
   push:
-    branches: [main, codex/trackpad-game-mode]
+    branches: [main]
     paths:
       - '.github/workflows/desktop.yml'
       - 'src/**'
@@ -178,9 +178,11 @@ jobs:
           pattern: PrismDisplay-*
           path: packages
           merge-multiple: true
-      - name: Publish a prerelease only after both installers pass
+      - name: Publish only after both installers pass
         env:
           GH_TOKEN: ${{ github.token }}
+          # Keep prereleases as the default unless this release explicitly opts in.
+          RELEASE_FLAG: ${{ contains(github.event.head_commit.message, '[latest]') && '--latest' || '--prerelease' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -195,5 +197,5 @@ jobs:
           test -f "PrismDisplay_${version}_x64-setup.exe"
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --title "PrismDisplay $version" --notes-file ../RELEASE.md \
+            "$RELEASE_FLAG" --title "PrismDisplay $version" --notes-file ../RELEASE.md \
             "${assets[@]}" SHA256SUMS.txt
