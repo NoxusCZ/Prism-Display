@@ -54,17 +54,30 @@ pub(crate) fn share(m: Media) -> ResultOf<()> {
         return capture(&m, &mut display);
     }
     let bounds = display.bounds();
+    let game_mode = m.settings.game_mode;
+    if game_mode && (!cfg!(windows) || config.mode != crate::protocol::Mode::Extend) {
+        return Err(Error::Message("Game mode requires Windows Extend.".into()));
+    }
     std::thread::scope(|scope| {
         let (quit, done) = crossbeam_channel::bounded::<()>(0);
         let events = &m.input;
         scope.spawn(move || {
-            let mut input=Input::new(bounds);
+            let mut input = Input::new(bounds);
+            #[cfg(windows)]
+            let mut background = crate::input::background::Pointer::new(bounds);
+            let mut handle = |e| {
+                #[cfg(windows)]
+                if game_mode {
+                    return background.handle(e);
+                }
+                input.handle(e)
+            };
             loop {
                 crossbeam_channel::select_biased! {
                     recv(done) -> _ => break,
                     recv(events) -> msg => {
                         let Ok(first)=msg else{break};
-                        dispatch_input(std::iter::once(first).chain(events.try_iter().take(63)),|e|input.handle(e));
+                        dispatch_input(std::iter::once(first).chain(events.try_iter().take(63)), &mut handle);
                     }
                 }
             }

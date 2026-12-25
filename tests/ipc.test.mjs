@@ -1,6 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { initial, readHeader, resolutions } from "../src/types/ipc.ts";
+import {
+  initial,
+  inputSettings,
+  readHeader,
+  resolutions,
+} from "../src/types/ipc.ts";
+
+test("switching to Mirror from Game mode returns to view only", () => {
+  const settings = { ...initial, game_mode: true, control: true };
+  assert.deepEqual(inputSettings(settings), initial);
+  const extend = {
+    ...settings,
+    config: { ...settings.config, mode: "Extend" },
+  };
+  assert.deepEqual(inputSettings(extend), extend);
+});
 
 test("first connection uses 1080p60 Mirror with remote input off", () => {
   const { config, control, native } = initial;

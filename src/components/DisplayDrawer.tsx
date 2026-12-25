@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { X, Monitor, Move, SlidersHorizontal } from "lucide-react";
-import { resolutions, type Settings } from "../types/ipc";
+import { inputSettings, resolutions, type Settings } from "../types/ipc";
 import { ModeSelect } from "./ControlCenter";
 function Switch({
   checked,
@@ -39,7 +39,7 @@ export function DisplayDrawer({
   const c = draft.config,
     extend = c.mode === "Extend";
   function patch(change: Partial<typeof c>) {
-    set({ ...draft, config: { ...c, ...change } });
+    set(inputSettings({ ...draft, config: { ...c, ...change } }));
   }
   function align(e: React.PointerEvent<HTMLDivElement>) {
     const r = e.currentTarget.getBoundingClientRect(),
@@ -156,14 +156,39 @@ export function DisplayDrawer({
           <Switch
             label="Allow remote input"
             checked={draft.control}
-            change={() => set({ ...draft, control: !draft.control })}
+            change={() =>
+              set({ ...draft, control: !draft.control, game_mode: false })
+            }
           />
         </div>
         <p className="small">
-          The paired computer can use your mouse and keyboard
-          {mac ? " with Accessibility permission" : ""}. Keyboard input goes to
-          the focused app.
+          {draft.game_mode ? (
+            "Only background clicks and scrolling are allowed."
+          ) : (
+            <>
+              Use the other computer’s trackpad to click, drag and scroll
+              {mac ? " with Accessibility permission" : ""}. Typing goes to the
+              focused app.
+            </>
+          )}
         </p>
+        {!mac && extend && draft.control && (
+          <>
+            <div className="row">
+              Game mode · Experimental
+              <Switch
+                label="Game mode"
+                checked={!!draft.game_mode}
+                change={() => set({ ...draft, game_mode: !draft.game_mode })}
+              />
+            </div>
+            <p className="small">
+              Keep the PC cursor in place. Left clicks and two-finger scrolling
+              work in compatible apps. Some apps may still take focus and pause
+              your game. Use v0.1.7 or later on both devices.
+            </p>
+          </>
+        )}
       </div>
       <div className="drawerFoot">
         <button className="primary w-full" onClick={() => save(draft)}>

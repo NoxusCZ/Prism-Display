@@ -47,7 +47,7 @@ export function readHeader(bytes: DataView): VideoPacketHeader {
 export type HidEvent =
   | { type: "MouseMove"; x: number; y: number }
   | { type: "MouseButton"; x: number; y: number; button: number; down: boolean }
-  | { type: "Scroll"; dx: number; dy: number }
+  | { type: "Scroll"; at: [number, number]; dx: number; dy: number }
   | { type: "KeyEvent"; code: string; down: boolean }
   | { type: "GestureZoom"; scale: number };
 export interface TelemetryStats {
@@ -67,6 +67,7 @@ export interface TelemetryStats {
 export interface Settings {
   config: DisplayConfig;
   control: boolean;
+  game_mode?: boolean;
   native: boolean;
 }
 export interface Session {
@@ -87,6 +88,12 @@ export interface Snapshot {
   discoverable: boolean;
   warning: string;
 }
+export function inputSettings(value: Settings): Settings {
+  // Changing away from Extend must never silently grant full control.
+  if (value.game_mode && (!value.control || value.config.mode !== "Extend"))
+    return { ...value, control: false, game_mode: false };
+  return value;
+}
 export const initial: Settings = {
   config: {
     width: 1920,
@@ -97,6 +104,7 @@ export const initial: Settings = {
     position: { x: 1, y: 0 },
   },
   control: false,
+  game_mode: false,
   native: false,
 };
 export const resolutions = [

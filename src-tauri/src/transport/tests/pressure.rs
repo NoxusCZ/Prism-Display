@@ -130,6 +130,7 @@ fn run(width: u32, height: u32, seconds: u64) {
         Settings {
             config,
             control: false,
+            game_mode: false,
             native: false,
         },
     ))

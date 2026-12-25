@@ -4,6 +4,18 @@
 
 <h1 align="center">PrismDisplay</h1>
 
+### Trackpad controls · 0.1.7 test build
+
+The download links below point to the stable 0.1.6 release. For this branch, get the Windows and universal Mac installers from the same successful [desktop build](https://github.com/NoxusCZ/Prism-Display/actions/workflows/desktop.yml?query=branch%3Acodex%2Ftrackpad-game-mode). Update both computers before pairing.
+
+1. On the Windows PC, choose **Extend** and open **Display settings**. Extend requires the Parsec Virtual Display Driver.
+2. Enable **Allow remote input**. For normal use, leave **Game mode** off. You can move the Windows pointer, click, drag, scroll and type from the Mac. Clicking another app can pause a game.
+3. For controller play, turn **Game mode** on before connecting. Save, pair and move your browser window onto the extension. Focus your game on the PC, then use the Mac trackpad for left clicks and two-finger scrolling.
+
+Game mode sends background clicks and scroll messages to compatible Windows apps under the Mac pointer. It skips the foreground process, leaves the PC cursor alone and disables remote typing, dragging and right clicks. Some apps ignore these messages or activate themselves. Test in a practice match first. To keep Windows completely untouched, use **⌘ Tab** to browse in Safari on the Mac while PrismDisplay stays connected.
+
+Switching from Game mode to Mirror resets control to view only. Remote input also starts off each time PrismDisplay launches.
+
 <p align="center"><strong>Use a second computer as an extra monitor or a fullscreen mirror.</strong></p>
 
 <p align="center">

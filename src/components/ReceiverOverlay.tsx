@@ -12,7 +12,7 @@ export function ReceiverOverlay({
   session: Session;
   stop: () => void;
 }) {
-  const { config: c, control } = session.settings!;
+  const { config: c, control, game_mode: game } = session.settings!;
   const [visible, show] = useState(true),
     [pin, lock] = useState(false),
     [requested, request] = useState(false);
@@ -30,10 +30,12 @@ export function ReceiverOverlay({
   function send(event: HidEvent) {
     if (control) void invoke("hid", { event });
   }
-  function releaseButton(pointerId: number) {
+  function releaseButton(pointerId: number, completed = false) {
     const pressed = buttons.current.get(pointerId);
     if (!pressed) return;
     buttons.current.delete(pointerId);
+    // A background click is committed only on a real in-frame release.
+    if (game && !completed) return;
     send({ type: "MouseButton", ...pressed, down: false });
   }
   useEffect(() => {
@@ -44,6 +46,7 @@ export function ReceiverOverlay({
     const keys = new Set<string>();
     const handle = (e: KeyboardEvent) => {
       if (
+        game ||
         (e.target instanceof HTMLSelectElement && !keys.has(e.code)) ||
         !control ||
         (e.code === "KeyD" && e.shiftKey && (e.ctrlKey || e.metaKey))
@@ -71,16 +74,20 @@ export function ReceiverOverlay({
       window.removeEventListener("keyup", handle);
       window.removeEventListener("blur", release);
     };
-  }, [control]);
-  function pointer(e: React.PointerEvent, down?: boolean) {
-    if (e.clientY <= 8) wake();
-    if (!control) return;
+  }, [control, game]);
+  function position(e: React.MouseEvent) {
     const scale = Math.min(innerWidth / c.width, innerHeight / c.height);
     const x =
         (e.clientX - (innerWidth - c.width * scale) / 2) / (c.width * scale),
       y =
         (e.clientY - (innerHeight - c.height * scale) / 2) / (c.height * scale);
-    if (down !== false && (x < 0 || y < 0 || x > 1 || y > 1)) return;
+    return { x, y, outside: x < 0 || y < 0 || x > 1 || y > 1 };
+  }
+  function pointer(e: React.PointerEvent, down?: boolean) {
+    if (e.clientY <= 8) wake();
+    if (!control || (game && down !== undefined && e.button !== 0)) return;
+    const { x, y, outside } = position(e);
+    if (down !== false && outside) return;
     if (down) {
       e.currentTarget.setPointerCapture(e.pointerId);
       buttons.current.set(e.pointerId, { button: e.button, x, y });
@@ -88,10 +95,11 @@ export function ReceiverOverlay({
       const pressed = buttons.current.get(e.pointerId);
       if (pressed) Object.assign(pressed, { x, y });
       if (down === false) {
-        releaseButton(e.pointerId);
+        releaseButton(e.pointerId, !outside);
         return;
       }
     }
+    if (game && down === undefined) return;
     send(
       down === undefined
         ? { type: "MouseMove", x, y }
@@ -105,7 +113,7 @@ export function ReceiverOverlay({
   }
   return (
     <div className="receiver">
-      {cursor[0] >= 0 && cursor[1] >= 0 && (
+      {!game && cursor[0] >= 0 && cursor[1] >= 0 && (
         <MousePointer2
           className="absolute pointer-events-none"
           size={20}
@@ -130,13 +138,15 @@ export function ReceiverOverlay({
         onPointerUp={(e) => pointer(e, false)}
         onPointerCancel={(e) => releaseButton(e.pointerId)}
         onLostPointerCapture={(e) => releaseButton(e.pointerId)}
-        onWheel={(e) =>
+        onWheel={(e) => {
+          const { x, y, outside } = position(e);
+          if (outside || (game && e.ctrlKey)) return;
           send(
             e.ctrlKey
               ? { type: "GestureZoom", scale: Math.exp(-e.deltaY / 100) }
-              : { type: "Scroll", dx: e.deltaX, dy: e.deltaY },
-          )
-        }
+              : { type: "Scroll", dx: e.deltaX, dy: e.deltaY, at: [x, y] },
+          );
+        }}
       />
       {(visible || pin) && (
         <div
@@ -145,6 +155,18 @@ export function ReceiverOverlay({
           onMouseLeave={wake}
         >
           <TelemetryPill wired={session.wired} awake={session.awake} />
+          <span
+            className="small"
+            title={
+              game
+                ? "Background clicks and scrolling only. Some apps may take focus."
+                : control
+                  ? "Trackpad and keyboard enabled"
+                  : "Enable Allow remote input on the sender before connecting."
+            }
+          >
+            {game ? "Game mode" : control ? "Remote control" : "View only"}
+          </span>
           <select
             title="Request a mode change"
             value={c.mode}

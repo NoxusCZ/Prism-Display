@@ -61,6 +61,8 @@ pub enum HidEvent {
         down: bool,
     },
     Scroll {
+        #[serde(default)]
+        at: Option<[f64; 2]>,
         dx: f64,
         dy: f64,
     },

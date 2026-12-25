@@ -29,6 +29,9 @@ pub struct Settings {
     pub config: DisplayConfig,
     pub control: bool,
     pub native: bool,
+    // Omit when disabled to preserve old pairing transcripts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub game_mode: bool,
 }
 #[derive(Serialize, Default, Clone)]
 pub struct Status {
@@ -898,6 +901,7 @@ pub(crate) mod tests {
                 peer.clone(),
                 Settings {
                     control: false,
+                    game_mode: false,
                     native: false,
                     config,
                 },
@@ -1019,6 +1023,7 @@ pub(crate) mod tests {
                 config,
                 control,
                 native: true,
+                game_mode: false,
             },
         ))
         .unwrap();
@@ -1157,6 +1162,7 @@ pub(crate) mod tests {
                     Settings {
                         config,
                         control: false,
+                        game_mode: false,
                         native: false,
                     },
                 ))

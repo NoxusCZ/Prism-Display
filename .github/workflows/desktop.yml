@@ -2,7 +2,7 @@ name: Build and verify desktop installers
 
 on:
   push:
-    branches: [main]
+    branches: [main, codex/trackpad-game-mode]
     paths:
       - '.github/workflows/desktop.yml'
       - 'src/**'

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { ControlCenter } from "./components/ControlCenter";
 import { ReceiverOverlay } from "./components/ReceiverOverlay";
+import { inputSettings } from "./types/ipc";
 import { DisplayDrawer } from "./components/DisplayDrawer";
 import {
   initial,
@@ -56,6 +57,7 @@ export default function App() {
       return {
         ...(JSON.parse(localStorage.getItem("display") || "null") ?? initial),
         control: false,
+        game_mode: false,
       };
     } catch {
       return initial;
@@ -83,10 +85,10 @@ export default function App() {
     void invoke("disconnect").catch((e) => fail(String(e)));
   };
   function update(value: Settings) {
-    save(value);
+    save(inputSettings(value));
     localStorage.setItem(
       "display",
-      JSON.stringify({ ...value, control: false }),
+      JSON.stringify({ ...value, control: false, game_mode: false }),
     );
   }
   useEffect(() => {
@@ -162,7 +164,7 @@ export default function App() {
     };
     setPending(device.ip);
     try {
-      await invoke("connect", { device, settings: value });
+      await invoke("connect", { device, settings: inputSettings(value) });
       open(null);
     } catch (e) {
       if (panel === "manual") open("manual");
@@ -305,7 +307,9 @@ export default function App() {
                         {s.settings?.config.mode} · {s.settings?.config.width} ×{" "}
                         {s.settings?.config.height} ·{" "}
                         {s.settings?.control
-                          ? "Remote input allowed"
+                          ? s.settings.game_mode
+                            ? "Game mode · Click and scroll"
+                            : "Remote input allowed"
                           : "View only"}
                       </p>
                     </>

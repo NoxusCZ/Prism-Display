@@ -137,6 +137,12 @@ try {
   await change(q("#size"), "2560");
   await click(button("120 Hz"));
   await click(q('[aria-label="Allow remote input"]'));
+  await click(q('[aria-label="Game mode"]'));
+  assert.equal(
+    q('[aria-label="Game mode"]').getAttribute("aria-checked"),
+    "true",
+  );
+  await click(q('[aria-label="Game mode"]'));
   await click(button("Save settings"));
   const saved = JSON.parse(w.localStorage.display);
   assert.equal(saved.control, false);
@@ -182,17 +188,17 @@ try {
     "explicit pairing confirmation, leading zero, waiting and cancellation",
   );
   session.state = "active";
-    session.awake = true;
+  session.awake = true;
   await wait(330);
-    assert.match(q(".pill").textContent, /Keep awake on/);
+  assert.match(q(".pill").textContent, /Keep awake on/);
   assert.match(q("h1").textContent, /Mirroring/);
   assert(q('[title="Display settings"]').disabled);
   check("active host and locked settings");
   session.host = false;
-    session.awake = false;
+  session.awake = false;
   await wait(340);
-    assert.match(q(".hud .pill").textContent, /Keep awake retrying/);
-    check("sender and receiver display local sleep prevention status");
+  assert.match(q(".hud .pill").textContent, /Keep awake retrying/);
+  check("sender and receiver display local sleep prevention status");
   key("keydown");
   pointer("pointerdown");
   pointer("pointermove");
@@ -234,6 +240,40 @@ try {
   );
   check(
     "drag and key release on blur, pointer cancellation without duplicate releases",
+  );
+  session.settings = { ...session.settings, game_mode: true };
+  await wait(350);
+  const before = calls("hid").length;
+  pointer("pointerdown");
+  pointer("pointercancel");
+  pointer("pointermove");
+  key("keydown");
+  key("keyup");
+  pointer("pointerdown");
+  pointer("pointerup");
+  q(".surface").dispatchEvent(
+    new w.WheelEvent("wheel", {
+      bubbles: true,
+      clientX: 512,
+      clientY: 384,
+      deltaY: 5,
+    }),
+  );
+  await wait();
+  const game = calls("hid")
+    .slice(before)
+    .map((i) => i.event);
+  assert.deepEqual(
+    game.map((i) => i.type),
+    ["MouseButton", "MouseButton", "MouseButton", "Scroll"],
+  );
+  assert.deepEqual(
+    game.slice(0, 3).map((i) => i.down),
+    [true, true, false],
+  );
+  assert.deepEqual([...game[3].at], [0.5, 0.5]);
+  check(
+    "Game mode sends clicks and targeted scrolling without moving the host pointer or typing",
   );
   await click(button("Disconnect"));
   assert.equal(calls("disconnect").length, 2);

@@ -1,6 +1,8 @@
 use crate::{display::Bounds, protocol::HidEvent};
 use std::collections::HashSet;
 #[cfg(windows)]
+pub mod background;
+#[cfg(windows)]
 mod windows_hid;
 #[cfg(windows)]
 use windows_hid as os;
@@ -44,7 +46,10 @@ impl Input {
                 }
                 os::click(self.pos, button, down)
             }
-            HidEvent::Scroll { dx, dy } => {
+            HidEvent::Scroll { dx, dy, at } => {
+                if let Some([x, y]) = at {
+                    self.pos = point(self.bounds, x, y);
+                }
                 os::motion(self.pos, None);
                 os::scroll(
                     dx.clamp(-1200., 1200.) as i32,
