@@ -55,10 +55,36 @@ pub fn scroll(x: i32, y: i32) {
         mouse(MOUSEEVENTF_HWHEEL, x, 0, 0)
     }
 }
-pub fn key(code: &str, down: bool) {
+fn unicode_inputs(value: char) -> Vec<INPUT> {
+    let mut inputs = Vec::with_capacity(4);
+    for &unit in value.encode_utf16(&mut [0; 2]).iter() {
+        for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wScan: unit,
+                        dwFlags: flags,
+                        ..Default::default()
+                    },
+                },
+            });
+        }
+    }
+    inputs
+}
+
+pub fn text(value: char) {
+    let inputs = unicode_inputs(value);
+    unsafe {
+        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+}
+
+fn virtual_key(code: &str) -> Option<u16> {
     let k = match code {
-        "ControlLeft" => 162,
-        "ControlRight" => 163,
+        "ControlLeft" | "CommandLeft" => 162,
+        "ControlRight" | "CommandRight" => 163,
         "ShiftLeft" => 160,
         "ShiftRight" => 161,
         "MetaLeft" => 91,
@@ -105,9 +131,15 @@ pub fn key(code: &str, down: bool) {
             {
                 *c as u16
             } else {
-                return;
+                return None;
             }
         }
+    };
+    Some(k)
+}
+pub fn key(code: &str, down: bool) {
+    let Some(k) = virtual_key(code) else {
+        return;
     };
     let mut flags = if down {
         KEYBD_EVENT_FLAGS(0)
@@ -127,4 +159,26 @@ pub fn key(code: &str, down: bool) {
             },
         },
     })
+}
+
+#[test]
+fn mac_typing_and_shortcuts() {
+    assert_eq!(virtual_key("CommandLeft"), Some(VK_LCONTROL.0));
+    assert_eq!(virtual_key("KeyT"), Some(0x54));
+    for value in ['a', 'Š', '+', '😀'] {
+        let inputs = unicode_inputs(value);
+        assert_eq!(inputs.len(), 2 * value.len_utf16());
+        for (pair, unit) in inputs
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(value.encode_utf16(&mut [0; 2]).iter())
+        {
+            let [down, up] = unsafe { [pair[0].Anonymous.ki, pair[1].Anonymous.ki] };
+            assert_eq!(down.wVk.0, 0);
+            assert_eq!((down.wScan, up.wScan), (*unit, *unit));
+            assert_eq!(down.dwFlags, KEYEVENTF_UNICODE);
+            assert_eq!(up.dwFlags, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP);
+        }
+    }
 }

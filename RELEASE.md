@@ -4,8 +4,8 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 
 | Your computer | Download under Assets | Install |
 | --- | --- | --- |
-| Windows 10 or 11, x64 | [`PrismDisplay_0.1.7_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_x64-setup.exe) | Run Setup and launch PrismDisplay from Start. Requires WebView2, Media Foundation and a Direct3D 11 GPU with H.264 decoding. |
-| Apple silicon and Intel Macs, macOS 14+ | [`PrismDisplay_0.1.7_universal.dmg`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/PrismDisplay_0.1.7_universal.dmg) | Quit any previous copy. Open the image, drag PrismDisplay onto Applications, replace the old app and eject the image. Launch from Applications. |
+| Windows 10 or 11, x64 | [`PrismDisplay_0.1.8_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_x64-setup.exe) | Run Setup and launch PrismDisplay from Start. Requires WebView2, Media Foundation and a Direct3D 11 GPU with H.264 decoding. |
+| Apple silicon and Intel Macs, macOS 14+ | [`PrismDisplay_0.1.8_universal.dmg`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_universal.dmg) | Quit any previous copy. Open the image, drag PrismDisplay onto Applications, replace the old app and eject the image. Launch from Applications. |
 
 **First launch on Mac** — Open **PrismDisplay** from **Applications**. If macOS cannot verify the developer or check the app for malicious software, dismiss the alert. Only proceed if you trust the source and have verified the checksum below. Go to **System Settings → Privacy & Security → Security**. Beside the PrismDisplay message, click **Open Anyway**, then **Open** if prompted. Leave **Allow apps downloaded from** unchanged.
 
@@ -15,11 +15,12 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 
 **Extend** creates a second desktop. A Windows sender needs a separately installed compatible [Parsec Virtual Display Driver](https://support.parsec.app/hc/en-us/articles/32381368159124-Install-Parsec-App-on-Windows). Mac Extend uses a private system API and is experimental. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on Mac to disconnect.
 
-### New in 0.1.7
+### New in 0.1.8
 
-- **Game mode for Windows Extend** lets you try left clicks and two-finger scrolling from a second computer while keeping the Windows pointer in place. On the Windows sender, choose **Extend → Display settings → Allow remote input → Game mode**, then save and connect.
-- Game mode disables remote typing, dragging and right clicks. Some apps may ignore background input or take focus and pause a game. For full trackpad and keyboard control, leave Game mode off.
-- The receiver toolbar now shows the active input mode. Switching from Game mode to Mirror returns to view only.
+- Normal remote control from a Mac to Windows now sends printable characters directly, including accented letters. Shortcuts and navigation keys use Windows key events. Some Mac system shortcuts and complex input methods may still stay local.
+- If the second screen says **View only**, open PrismDisplay on the computer sharing its desktop and click **Allow remote input**. Click the shared desktop on the second computer to start. Choose **Stop remote input** on the sender to revoke access without disconnecting.
+- With normal control enabled, Mac Command shortcuts map to Windows Ctrl shortcuts. Click inside Chrome to focus it, then use **⌘T** for a new tab. The toolbar now appears below the video’s tab strip.
+- Update both computers for live permission changes. Input stays off by default. Game mode still blocks keyboard input and only supports background clicks and scrolling in compatible apps.
 
 ### Known limitations
 
@@ -31,6 +32,6 @@ Install PrismDisplay on **both computers**. Connect them to the same trusted loc
 
 [Code signing policy](https://github.com/NoxusCZ/Prism-Display#code-signing-policy) · [Privacy policy](https://github.com/NoxusCZ/Prism-Display/blob/main/PRIVACY.md)
 
-Compare the result with the matching line in [`SHA256SUMS.txt`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.7/SHA256SUMS.txt). From the download directory, run `Get-FileHash .\PrismDisplay_0.1.7_x64-setup.exe -Algorithm SHA256` in PowerShell or `shasum -a 256 PrismDisplay_0.1.7_universal.dmg` in Terminal.
+Compare the result with the matching line in [`SHA256SUMS.txt`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/SHA256SUMS.txt). From the download directory, run `Get-FileHash .\PrismDisplay_0.1.8_x64-setup.exe -Algorithm SHA256` in PowerShell or `shasum -a 256 PrismDisplay_0.1.8_universal.dmg` in Terminal.
 
-[Setup and troubleshooting](https://github.com/NoxusCZ/Prism-Display/blob/v0.1.7/README.md) · [Report an issue](https://github.com/NoxusCZ/Prism-Display/issues)
+[Setup and troubleshooting](https://github.com/NoxusCZ/Prism-Display/blob/v0.1.8/README.md) · [Report an issue](https://github.com/NoxusCZ/Prism-Display/issues)

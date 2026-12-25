@@ -7,9 +7,11 @@ import { resolutions, type Session, type HidEvent } from "../types/ipc";
 import { TelemetryPill } from "./TelemetryPill";
 export function ReceiverOverlay({
   session,
+  mac,
   stop,
 }: {
   session: Session;
+  mac: boolean;
   stop: () => void;
 }) {
   const { config: c, control, game_mode: game } = session.settings!;
@@ -17,6 +19,15 @@ export function ReceiverOverlay({
     [pin, lock] = useState(false),
     [requested, request] = useState(false);
   const timer = useRef<number>(0);
+  const [hint, setHint] = useState("");
+  const hintTimer = useRef<number>(0);
+  const ready = useRef(control);
+  const surface = useRef<HTMLDivElement>(null);
+  function notify(message: string) {
+    setHint(message);
+    clearTimeout(hintTimer.current);
+    hintTimer.current = window.setTimeout(() => setHint(""), 4500);
+  }
   const buttons = useRef(
     new Map<number, { button: number; x: number; y: number }>(),
   );
@@ -28,7 +39,10 @@ export function ReceiverOverlay({
     timer.current = window.setTimeout(() => show(false), 2800);
   }
   function send(event: HidEvent) {
-    if (control) void invoke("hid", { event });
+    if (control)
+      void invoke("hid", { event }).catch(() =>
+        notify("Input failed. Check the connection and reconnect."),
+      );
   }
   function releaseButton(pointerId: number, completed = false) {
     const pressed = buttons.current.get(pointerId);
@@ -40,23 +54,63 @@ export function ReceiverOverlay({
   }
   useEffect(() => {
     wake();
+    if (!control) ready.current = false;
+    if (control && ready.current && !game)
+      surface.current?.focus({ preventScroll: true });
+    if (control && !ready.current)
+      notify("Control enabled. Click the shared desktop to begin.");
     const unlisten = listen<number[]>("desktop-pointer", (e) =>
       move(e.payload),
     );
     const keys = new Set<string>();
+    const windows = mac && session.live_control && session.windows_host;
     const handle = (e: KeyboardEvent) => {
+      const code = windows
+        ? e.code.replace(/^Meta(Left|Right)$/, "Command$1")
+        : e.code;
+      const down = e.type === "keydown";
       if (
         game ||
-        (e.target instanceof HTMLSelectElement && !keys.has(e.code)) ||
+        !ready.current ||
+        (e.target instanceof HTMLSelectElement && !keys.has(code)) ||
         !control ||
         (e.code === "KeyD" && e.shiftKey && (e.ctrlKey || e.metaKey))
       )
         return;
+      if (e.isComposing || e.key === "Dead") return;
       e.preventDefault();
-      const down = e.type === "keydown";
-      if (down) keys.add(e.code);
-      else if (!keys.delete(e.code)) return;
-      send({ type: "KeyEvent", code: e.code, down });
+      if (
+        windows &&
+        down &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        [...e.key].length === 1 &&
+        e.key.codePointAt(0)! >= 32
+      ) {
+        send({ type: "Text", value: e.key });
+        return;
+      }
+      // The WebView may receive the shortcut after Command was already held.
+      const implicitCommand =
+        windows &&
+        down &&
+        e.metaKey &&
+        /^Key[A-Z]$/.test(code) &&
+        !keys.has("CommandLeft") &&
+        !keys.has("CommandRight");
+      if (implicitCommand)
+        send({ type: "KeyEvent", code: "CommandLeft", down: true });
+      if (down) keys.add(code);
+      else if (!keys.delete(code)) return;
+      send({ type: "KeyEvent", code, down });
+      // WebKit can suppress the keyup of letters used with Command.
+      if (mac && down && e.metaKey && /^Key[A-Z]$/.test(code)) {
+        keys.delete(code);
+        send({ type: "KeyEvent", code, down: false });
+        if (implicitCommand)
+          send({ type: "KeyEvent", code: "CommandLeft", down: false });
+      }
     };
     const release = () => {
       for (const id of buttons.current.keys()) releaseButton(id);
@@ -69,12 +123,14 @@ export function ReceiverOverlay({
     return () => {
       void unlisten.then((f) => f());
       clearTimeout(timer.current);
+      clearTimeout(hintTimer.current);
+      setHint("");
       release();
       window.removeEventListener("keydown", handle);
       window.removeEventListener("keyup", handle);
       window.removeEventListener("blur", release);
     };
-  }, [control, game]);
+  }, [control, game, mac, session.live_control, session.windows_host]);
   function position(e: React.MouseEvent) {
     const scale = Math.min(innerWidth / c.width, innerHeight / c.height);
     const x =
@@ -83,13 +139,26 @@ export function ReceiverOverlay({
         (e.clientY - (innerHeight - c.height * scale) / 2) / (c.height * scale);
     return { x, y, outside: x < 0 || y < 0 || x > 1 || y > 1 };
   }
-  function pointer(e: React.PointerEvent, down?: boolean) {
+  function pointer(e: React.PointerEvent<HTMLDivElement>, down?: boolean) {
     if (e.clientY <= 8) wake();
-    if (!control || (game && down !== undefined && e.button !== 0)) return;
+    if (!control) {
+      if (down)
+        notify(
+          session.live_control
+            ? "View only. On the sharing computer, click Allow remote input in PrismDisplay."
+            : "View only. Enable Allow remote input on the sender before reconnecting.",
+        );
+      return;
+    }
+    if (game && down !== undefined && e.button !== 0) return;
     const { x, y, outside } = position(e);
     if (down !== false && outside) return;
     if (down) {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      ready.current = true;
+      setHint("");
+      e.currentTarget.focus({ preventScroll: true });
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId) === false)
+        e.currentTarget.setPointerCapture(e.pointerId);
       buttons.current.set(e.pointerId, { button: e.button, x, y });
     } else {
       const pressed = buttons.current.get(e.pointerId);
@@ -99,7 +168,7 @@ export function ReceiverOverlay({
         return;
       }
     }
-    if (game && down === undefined) return;
+    if (!ready.current || (game && down === undefined)) return;
     send(
       down === undefined
         ? { type: "MouseMove", x, y }
@@ -132,6 +201,8 @@ export function ReceiverOverlay({
       )}
       <div
         className="surface"
+        ref={surface}
+        tabIndex={-1}
         onContextMenu={(e) => e.preventDefault()}
         onPointerMove={(e) => pointer(e)}
         onPointerDown={(e) => pointer(e, true)}
@@ -140,7 +211,7 @@ export function ReceiverOverlay({
         onLostPointerCapture={(e) => releaseButton(e.pointerId)}
         onWheel={(e) => {
           const { x, y, outside } = position(e);
-          if (outside || (game && e.ctrlKey)) return;
+          if (!ready.current || outside || (game && e.ctrlKey)) return;
           send(
             e.ctrlKey
               ? { type: "GestureZoom", scale: Math.exp(-e.deltaY / 100) }
@@ -150,7 +221,7 @@ export function ReceiverOverlay({
       />
       {(visible || pin) && (
         <div
-          className="hud"
+          className={control ? "hud controlling" : "hud"}
           onMouseEnter={() => clearTimeout(timer.current)}
           onMouseLeave={wake}
         >
@@ -162,7 +233,7 @@ export function ReceiverOverlay({
                 ? "Background clicks and scrolling only. Some apps may take focus."
                 : control
                   ? "Trackpad and keyboard enabled"
-                  : "Enable Allow remote input on the sender before connecting."
+                  : "Enable Allow remote input on the sharing computer."
             }
           >
             {game ? "Game mode" : control ? "Remote control" : "View only"}
@@ -207,7 +278,11 @@ export function ReceiverOverlay({
           </button>
         </div>
       )}
-      {requested && <div className="notice">Change requested on the host</div>}
+      {(hint || requested) && (
+        <div className="notice pointer-events-none">
+          {hint || "Change requested on the host"}
+        </div>
+      )}
     </div>
   );
 }

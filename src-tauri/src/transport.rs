@@ -35,6 +35,8 @@ pub struct Settings {
 }
 #[derive(Serialize, Default, Clone)]
 pub struct Status {
+    pub windows_host: bool,
+    pub live_control: bool,
     pub awake: Option<bool>,
     #[cfg(test)]
     #[serde(skip)]
@@ -48,6 +50,7 @@ pub struct Status {
     pub wired: bool,
 }
 pub enum Action {
+    SetControl(String, bool),
     Connect(DeviceInfo, Settings),
     Confirm,
     Stop,
@@ -70,6 +73,10 @@ pub struct Media {
 type Launch = Arc<dyn Fn(Media) -> ResultOf<()> + Send + Sync>;
 #[derive(Serialize, Deserialize)]
 struct Hello {
+    #[serde(default)]
+    windows: bool,
+    #[serde(default)]
+    live_control: bool,
     version: u32,
     public: [u8; 32],
     name: String,
@@ -78,6 +85,7 @@ struct Hello {
 }
 #[derive(Serialize, Deserialize)]
 enum Control {
+    Permission(bool),
     Ping(u64),
     Pong(u64),
     Accept,
@@ -335,6 +343,8 @@ impl Network {
         let host = request.is_some();
         let offer = Offer::new()?;
         let hello = serde_json::to_vec(&Hello {
+            windows: cfg!(windows),
+            live_control: true,
             version: 1,
             public: offer.public,
             name: self.me.name.clone(),
@@ -421,6 +431,8 @@ impl Network {
         let cipher = offer.pair(remote.public, host, &serde_json::to_vec(&settings)?)?;
         *self.status.lock().unwrap() = Status {
             state: "pair".into(),
+            live_control: remote.live_control,
+            windows_host: if host { cfg!(windows) } else { remote.windows },
             host,
             peer: format!("{} · {}", remote.name, addr.ip()),
             code: cipher.code.clone(),
@@ -504,7 +516,7 @@ impl Network {
     fn stream(
         &mut self,
         host: bool,
-        settings: Settings,
+        mut settings: Settings,
         wired: bool,
         ch: &mut Channel,
         s: &mut Link,
@@ -593,6 +605,24 @@ impl Network {
                         Action::Stop | Action::Quit => {
                             self.quit = matches!(cmd, Action::Quit);
                             return Ok(());
+                        }
+                        Action::SetControl(code, enabled) if host => {
+                            let mut status = self.status.lock().unwrap();
+                            if !status.live_control
+                                || status.code != code
+                                || settings.control == enabled
+                            {
+                                continue;
+                            }
+                            settings.control = enabled;
+                            status.settings = Some(settings.clone());
+                            drop(status);
+                            if !enabled {
+                                input.try_send(HidEvent::ReleaseAll).map_err(|_| {
+                                    Error::Message("Input queue full. Control stopped.".into())
+                                })?;
+                            }
+                            ch.send(s, Control::Permission(enabled), true)?;
                         }
                         Action::Input(e) if !host && settings.control => {
                             let reliable = !matches!(e, HidEvent::MouseMove { .. });
@@ -762,6 +792,10 @@ impl Network {
                                 if let Some(app) = &self.app {
                                     let _ = app.emit("desktop-pointer", p);
                                 }
+                            }
+                            Control::Permission(enabled) if !host => {
+                                settings.control = enabled;
+                                self.status.lock().unwrap().settings = Some(settings.clone());
                             }
                             Control::Input(e) if host && settings.control => {
                                 input.try_send(e).map_err(|_| {
@@ -1078,6 +1112,54 @@ pub(crate) mod tests {
                 rx.recv_timeout(Duration::from_millis(300)),
                 Err(crossbeam_channel::RecvTimeoutError::Timeout)
             ));
+            let code = sa.lock().unwrap().code.clone();
+            let allowed =
+                |s: &Arc<Mutex<Status>>| s.lock().unwrap().settings.as_ref().unwrap().control;
+            b.send(Action::SetControl(code.clone(), true)).unwrap();
+            a.send(Action::SetControl("stale".into(), true)).unwrap();
+            thread::sleep(Duration::from_millis(50));
+            assert!(!allowed(&sa) && !allowed(&sb));
+            for enabled in [true, false] {
+                a.send(Action::SetControl(code.clone(), enabled)).unwrap();
+                let begin = Instant::now();
+                while allowed(&sb) != enabled {
+                    assert!(begin.elapsed() < Duration::from_secs(2));
+                    thread::sleep(Duration::from_millis(5));
+                }
+                assert_eq!(allowed(&sa), enabled);
+                if enabled {
+                    for value in ['A', 'ž', '9'] {
+                        b.send(Action::Input(HidEvent::Text { value })).unwrap();
+                        assert!(
+                            matches!(rx.recv_timeout(Duration::from_secs(1)), Ok(HidEvent::Text{value:v}) if v==value)
+                        );
+                    }
+                }
+                if !enabled {
+                    assert!(matches!(
+                        rx.recv_timeout(Duration::from_secs(1)),
+                        Ok(HidEvent::ReleaseAll)
+                    ));
+                }
+                for down in [true, false] {
+                    b.send(Action::Input(HidEvent::MouseButton {
+                        x: 0.4,
+                        y: 0.02,
+                        button: 0,
+                        down,
+                    }))
+                    .unwrap();
+                    let result = rx.recv_timeout(Duration::from_millis(250));
+                    if enabled {
+                        assert!(matches!(result, Ok(HidEvent::MouseButton{down:d,..}) if d==down));
+                    } else {
+                        assert!(matches!(
+                            result,
+                            Err(crossbeam_channel::RecvTimeoutError::Timeout)
+                        ));
+                    }
+                }
+            }
         }
         thread::sleep(Duration::from_millis(2200));
         wait(&sa, "active");

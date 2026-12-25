@@ -33,6 +33,8 @@ impl Input {
     }
     pub fn handle(&mut self, e: HidEvent) {
         match e {
+            #[cfg(windows)]
+            HidEvent::Text { value } if !value.is_control() => os::text(value),
             HidEvent::MouseMove { x, y } => {
                 self.pos = point(self.bounds, x, y);
                 os::motion(self.pos, self.buttons.iter().next().copied())

@@ -50,6 +50,10 @@ impl DisplayConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum HidEvent {
+    Text {
+        value: char,
+    },
+    ReleaseAll,
     MouseMove {
         x: f64,
         y: f64,

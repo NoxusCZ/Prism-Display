@@ -118,6 +118,8 @@ pub fn key(code: &str, down: bool) {
         "ControlRight",
     ];
     let k = match code {
+        "CommandLeft" => 55,
+        "CommandRight" => 54,
         "ArrowUp" => 126,
         "ArrowDown" => 125,
         "ArrowRight" => 124,

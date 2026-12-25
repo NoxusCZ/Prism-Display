@@ -189,7 +189,14 @@ export default function App() {
     void connect({ ...data.me, name: ipAddress, ip: ipAddress, id: ipAddress });
   }
   if (s.state === "active" && !s.host)
-    return <ReceiverOverlay session={s} stop={stop} />;
+    return (
+      <ReceiverOverlay
+        key={s.code}
+        session={s}
+        mac={data.me.os === "macOS"}
+        stop={stop}
+      />
+    );
   return (
     <div className="shell flex flex-col">
       <header className="bar flex items-center" data-tauri-drag-region>
@@ -234,6 +241,13 @@ export default function App() {
         </button>
       </header>
       <ControlCenter
+        setControl={(enabled) => {
+          if (!enabled)
+            update({ ...settings, control: false, game_mode: false });
+          void invoke("set_control", { code: s.code, enabled }).catch((e) =>
+            fail(String(e)),
+          );
+        }}
         data={data}
         settings={settings}
         update={update}

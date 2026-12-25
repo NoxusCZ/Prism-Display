@@ -50,9 +50,6 @@ pub(crate) fn share(m: Media) -> ResultOf<()> {
     let config = m.settings.config;
     let mut display = Display::mount(config)?;
 
-    if !m.settings.control {
-        return capture(&m, &mut display);
-    }
     let bounds = display.bounds();
     let game_mode = m.settings.game_mode;
     if game_mode && (!cfg!(windows) || config.mode != crate::protocol::Mode::Extend) {
@@ -66,6 +63,13 @@ pub(crate) fn share(m: Media) -> ResultOf<()> {
             #[cfg(windows)]
             let mut background = crate::input::background::Pointer::new(bounds);
             let mut handle = |e| {
+                if matches!(e, HidEvent::ReleaseAll) {
+                    // Dropping Input releases held keys and buttons on the input thread.
+                    input = Input::new(bounds);
+                    #[cfg(windows)]
+                    { background = crate::input::background::Pointer::new(bounds); }
+                    return;
+                }
                 #[cfg(windows)]
                 if game_mode {
                     return background.handle(e);

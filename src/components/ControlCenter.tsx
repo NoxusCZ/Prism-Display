@@ -43,6 +43,7 @@ export function ModeSelect({
   );
 }
 interface Props {
+  setControl: (enabled: boolean) => void;
   data: Snapshot;
   settings: Settings;
   update: (s: Settings) => void;
@@ -53,6 +54,7 @@ interface Props {
   refresh: () => void;
 }
 export function ControlCenter({
+  setControl,
   data,
   settings,
   update,
@@ -113,11 +115,31 @@ export function ControlCenter({
             <MonitorUp size={36} />
             <h2>Connected to {session.peer.split(" · ")[0]}</h2>
             <TelemetryPill wired={session.wired} awake={session.awake} />
-            <p>
-              {session.settings?.control
-                ? "Keyboard and mouse control enabled"
-                : "View only"}
-            </p>
+            <div className="flex items-center justify-center gap-4 flex-wrap">
+              <p>
+                {!session.settings?.control
+                  ? "View only"
+                  : session.settings.game_mode
+                    ? "Game mode · Click and scroll"
+                    : "Keyboard and mouse control enabled"}
+              </p>
+              {session.live_control ? (
+                <button
+                  className="secondary"
+                  onClick={() => setControl(!session.settings?.control)}
+                >
+                  {session.settings?.control
+                    ? "Stop remote input"
+                    : session.settings?.game_mode
+                      ? "Resume Game mode"
+                      : "Allow remote input"}
+                </button>
+              ) : (
+                <p className="small">
+                  Update both devices to change control while connected.
+                </p>
+              )}
+            </div>
           </section>
         ) : (
           <>

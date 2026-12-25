@@ -642,6 +642,10 @@ aside header > svg {
   background: #12121bea;
   gap: 6px;
 }
+.hud.controlling {
+  top: auto;
+  bottom: 14px;
+}
 .hud select {
   width: auto;
   height: 35px;

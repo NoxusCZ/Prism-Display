@@ -45,6 +45,7 @@ export function readHeader(bytes: DataView): VideoPacketHeader {
   };
 }
 export type HidEvent =
+  | { type: "Text"; value: string }
   | { type: "MouseMove"; x: number; y: number }
   | { type: "MouseButton"; x: number; y: number; button: number; down: boolean }
   | { type: "Scroll"; at: [number, number]; dx: number; dy: number }
@@ -71,6 +72,8 @@ export interface Settings {
   native: boolean;
 }
 export interface Session {
+  windows_host?: boolean;
+  live_control?: boolean;
   awake?: boolean | null;
   state: "idle" | "calling" | "pair" | "waiting" | "active";
   host: boolean;

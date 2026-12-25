@@ -188,12 +188,23 @@ try {
     "explicit pairing confirmation, leading zero, waiting and cancellation",
   );
   session.state = "active";
+  session.live_control = true;
+  session.windows_host = true;
   session.awake = true;
   await wait(330);
   assert.match(q(".pill").textContent, /Keep awake on/);
   assert.match(q("h1").textContent, /Mirroring/);
   assert(q('[title="Display settings"]').disabled);
   check("active host and locked settings");
+  await click(button("Allow remote input"));
+  assert.equal(calls("set_control")[0].enabled, true);
+  assert.equal(calls("set_control")[0].code, session.code);
+  session.settings = { ...session.settings, control: true };
+  await wait(340);
+  await click(button("Stop remote input"));
+  assert.equal(calls("set_control")[1].enabled, false);
+  session.settings = { ...session.settings, control: false };
+  check("sender can allow and revoke input while sharing");
   session.host = false;
   session.awake = false;
   await wait(340);
@@ -205,11 +216,16 @@ try {
   pointer("pointerup");
   key("keyup");
   assert.equal(calls("hid").length, 0);
+  await wait();
+  assert.match(q(".notice").textContent, /Allow remote input/);
   await change(q('[title="Request resolution"]'), "3840");
   assert.equal(calls("change")[0].config.height, 2160);
   check("view-only input blocked, receiver display request");
   session.settings = calls("connect")[1].settings;
   await wait(350);
+  key("keydown");
+  key("keyup");
+  assert.equal(calls("hid").length, 0);
   pointer("pointerdown");
   pointer("pointermove", 551, 355);
   key("keydown");
@@ -241,9 +257,68 @@ try {
   check(
     "drag and key release on blur, pointer cancellation without duplicate releases",
   );
+  const start = calls("hid").length;
+  assert(q(".hud.controlling"));
+  pointer("pointerdown", 380, 115);
+  pointer("pointerup", 380, 115);
+  const command = (type, code, metaKey) =>
+    w.dispatchEvent(
+      new w.KeyboardEvent(type, { bubbles: true, code, metaKey }),
+    );
+  command("keydown", "MetaLeft", true);
+  command("keydown", "KeyT", true);
+  command("keyup", "MetaLeft", false);
+  await wait();
+  assert.deepEqual(
+    calls("hid")
+      .slice(start)
+      .map(({ event: e }) => [e.code ?? e.type, e.down]),
+    [
+      ["MouseButton", true],
+      ["MouseButton", false],
+      ["CommandLeft", true],
+      ["KeyT", true],
+      ["KeyT", false],
+      ["CommandLeft", false],
+    ],
+  );
+  check("tab-strip click and Mac Command+T with missing WebKit keyup");
+  const letters = () => {
+    for (const [code, key] of [
+      ["KeyA", "a"],
+      ["Digit6", "ž"],
+      ["Equal", "+"],
+    ]) {
+      for (const type of ["keydown", "keyup"])
+        d.activeElement.dispatchEvent(
+          new w.KeyboardEvent(type, { bubbles: true, key, code }),
+        );
+    }
+  };
+  assert.equal(d.activeElement, q(".surface"));
+  const typing = calls("hid").length;
+  letters();
+  command("keydown", "KeyT", true);
+  await wait();
+  assert.deepEqual(
+    calls("hid")
+      .slice(typing)
+      .map(({ event: e }) => e.value ?? [e.code, e.down]),
+    [
+      "a",
+      "ž",
+      "+",
+      ["CommandLeft", true],
+      ["KeyT", true],
+      ["KeyT", false],
+      ["CommandLeft", false],
+    ],
+  );
+  check("Mac text and Command+T with a missing modifier keydown");
   session.settings = { ...session.settings, game_mode: true };
   await wait(350);
   const before = calls("hid").length;
+  letters();
   pointer("pointerdown");
   pointer("pointercancel");
   pointer("pointermove");

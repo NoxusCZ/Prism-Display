@@ -99,6 +99,16 @@ fn disconnect(engine: State<Engine>) -> ResultOf<()> {
     engine.send(Action::Stop)
 }
 #[tauri::command]
+fn set_control(code: String, enabled: bool, engine: State<Engine>) -> ResultOf<()> {
+    let status = engine.status.lock().unwrap();
+    if !status.host || !status.live_control || status.state != "active" || status.code != code {
+        return Err(Error::Message(
+            "Reconnect both devices with PrismDisplay 0.1.8 or later.".into(),
+        ));
+    }
+    engine.send(Action::SetControl(code, enabled))
+}
+#[tauri::command]
 fn hid(event: HidEvent, engine: State<Engine>) -> ResultOf<()> {
     engine.send(Action::Input(event))
 }
@@ -189,7 +199,14 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            snapshot, refresh, connect, confirm, disconnect, hid, change
+            snapshot,
+            refresh,
+            connect,
+            confirm,
+            disconnect,
+            set_control,
+            hid,
+            change
         ])
         .build(tauri::generate_context!())
         .expect("Cannot open PrismDisplay");
