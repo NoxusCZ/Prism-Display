@@ -45,6 +45,7 @@ export function DisplayDrawer({
     const r = e.currentTarget.getBoundingClientRect(),
       dx = e.clientX - r.left - r.width / 2,
       dy = e.clientY - r.top - r.height / 2;
+    if (Math.abs(dx) < 32 && Math.abs(dy) < 20) return;
     patch({
       position:
         Math.abs(dx) > Math.abs(dy)
@@ -146,8 +147,31 @@ export function DisplayDrawer({
                 <Monitor />2
               </div>
             </div>
+            <div
+              className="placement"
+              role="group"
+              aria-label="Position of display 2"
+            >
+              {(
+                [
+                  ["Left", -1, 0],
+                  ["Above", 0, -1],
+                  ["Below", 0, 1],
+                  ["Right", 1, 0],
+                ] as const
+              ).map(([label, x, y]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={c.position.x === x && c.position.y === y}
+                  onClick={() => patch({ position: { x, y } })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <p className="small">
-              Drag display 2 to an edge of your main display.
+              Drag display 2 or choose its position. Save before connecting.
             </p>
           </>
         )}
@@ -163,7 +187,7 @@ export function DisplayDrawer({
         </div>
         <p className="small">
           {draft.game_mode ? (
-            "Only background clicks and scrolling are allowed."
+            "Click a Chrome text field on the extended screen before typing."
           ) : (
             <>
               Use the other computer’s trackpad to click, drag and scroll
@@ -183,9 +207,9 @@ export function DisplayDrawer({
               />
             </div>
             <p className="small">
-              Keep the PC cursor in place. Left clicks and two-finger scrolling
-              work in compatible apps. Some apps may still take focus and pause
-              your game. Use v0.1.7 or later on both devices.
+              Keep the PC cursor in place. Try typing, clicking and scrolling in
+              background Chrome windows. Some apps may ignore input or take
+              focus.
             </p>
           </>
         )}

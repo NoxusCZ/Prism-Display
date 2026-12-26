@@ -4,10 +4,10 @@ PrismDisplay pairs a Windows PC or Mac with a second computer on a local IPv4 ne
 
 ## Install PrismDisplay
 
-Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.8) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
+Download from [GitHub Releases](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.8-r2) on each computer. Check the SHA-256 values as described in the [release notes](RELEASE.md). These builds lack publisher signatures and Mac notarization. Your system may warn or block them.
 
-- **Windows x64** — Run [`PrismDisplay_0.1.8_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_x64-setup.exe) and start PrismDisplay from the Start menu.
-- **macOS 14+** — Quit PrismDisplay. Open [`PrismDisplay_0.1.8_universal.dmg`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_universal.dmg) on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
+- **Windows x64** — Run [`PrismDisplay_0.1.8_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8-r2/PrismDisplay_0.1.8_x64-setup.exe) and start PrismDisplay from the Start menu.
+- **macOS 14+** — Quit PrismDisplay. Open [`PrismDisplay_0.1.8_universal.dmg`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8-r2/PrismDisplay_0.1.8_universal.dmg) on either Apple silicon or Intel, drag PrismDisplay to Applications, replace the previous copy, eject the image and launch from Applications. See [Mac installation and troubleshooting](README.md#install-on-macos).
 
 ### If macOS cannot verify PrismDisplay
 
@@ -26,13 +26,13 @@ If macOS reports damage, detects malware or says the app will damage your comput
 5. For Extend, drag a window across the selected desktop edge. On the receiver, move to the top edge to reveal controls. The receiver can request a mode or resolution change. The sender must approve and both sides must pair again.
 6. Use **Ctrl + Shift + D** on Windows or **Command + Shift + D** on macOS to disconnect. The onscreen Disconnect button also ends the session.
 
-For background clicks and scrolling during controller play, see [Game mode on Windows](README.md#game-mode-on-windows). Enable it before pairing. Some apps may still take focus.
+For background Chrome typing, clicks and scrolling during controller play, see [Game mode on Windows](README.md#game-mode-on-windows). Enable it before pairing. Some apps may still take focus.
 
 ### Switch from View only to remote control
 
-Install 0.1.8 on both computers. While connected, open PrismDisplay on the **sharing computer** and click **Allow remote input**. On the second computer, click the shared desktop to begin. Choose **Stop remote input** on the sender to return to View only. The receiver cannot grant itself access.
+Install 0.1.8 Revision 2 on both computers. While connected, open PrismDisplay on the **sharing computer** and click **Allow remote input**. On the second computer, click the shared desktop to begin. Choose **Stop remote input** on the sender to return to View only. The receiver cannot grant itself access.
 
-For Chrome on Windows, leave Game mode off. Click inside Chrome on the shared display, then press **⌘T** from the Mac or click the **+** on the tab strip. Move the pointer to the top edge to reveal the toolbar, which sits at the bottom during remote control.
+For full Chrome shortcuts on Windows, leave Game mode off. Click inside Chrome on the shared display, then press **⌘T** from the Mac or click the **+** on the tab strip. Move the pointer to the top edge to reveal the toolbar, which sits at the bottom during remote control.
 
 ## Keeping a Mac awake during a session
 

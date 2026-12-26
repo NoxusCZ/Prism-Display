@@ -119,7 +119,7 @@ jobs:
 
   universal:
     needs: package
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -183,6 +183,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # Keep prereleases as the default unless this release explicitly opts in.
           RELEASE_FLAG: ${{ contains(github.event.head_commit.message, '[latest]') && '--latest' || '--prerelease' }}
+          REVISION: ${{ contains(github.event.head_commit.message, '[r2]') && '-r2' || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -196,6 +197,6 @@ jobs:
           test -f "PrismDisplay_${version}_universal.dmg"
           test -f "PrismDisplay_${version}_x64-setup.exe"
           sha256sum "${assets[@]}" > SHA256SUMS.txt
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            "$RELEASE_FLAG" --title "PrismDisplay $version" --notes-file ../RELEASE.md \
+          gh release create "v$version$REVISION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            "$RELEASE_FLAG" --title "PrismDisplay $version${REVISION:+ Revision 2}" --notes-file ../RELEASE.md \
             "${assets[@]}" SHA256SUMS.txt

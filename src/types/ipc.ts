@@ -72,6 +72,7 @@ export interface Settings {
   native: boolean;
 }
 export interface Session {
+  game_text?: boolean;
   windows_host?: boolean;
   live_control?: boolean;
   awake?: boolean | null;

@@ -585,6 +585,9 @@ aside header > svg {
   background: #886bfd;
 }
 .arrange {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   height: 168px;
   background: radial-gradient(#ffffff24 1px, transparent 1px) #12121a;
   background-size: 14px 14px;
@@ -596,6 +599,7 @@ aside header > svg {
   cursor: grab;
 }
 .arrange div {
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -612,6 +616,26 @@ aside header > svg {
   background: #4a3b87;
   border-color: #a58fff;
 }
+.placement {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-top: 10px;
+}
+.placement button {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #14141c;
+  color: #c3c2d0;
+  min-height: 34px;
+  font-size: 13px;
+}
+.placement button[aria-pressed="true"] {
+  color: white;
+  background: #4a3b87;
+  border-color: #a58fff;
+}
+.arrange:active {cursor:grabbing}
 .arrange svg {
   width: 16px;
 }

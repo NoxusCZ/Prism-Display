@@ -35,6 +35,7 @@ pub struct Settings {
 }
 #[derive(Serialize, Default, Clone)]
 pub struct Status {
+    pub game_text: bool,
     pub windows_host: bool,
     pub live_control: bool,
     pub awake: Option<bool>,
@@ -73,6 +74,8 @@ pub struct Media {
 type Launch = Arc<dyn Fn(Media) -> ResultOf<()> + Send + Sync>;
 #[derive(Serialize, Deserialize)]
 struct Hello {
+    #[serde(default)]
+    game_text: bool,
     #[serde(default)]
     windows: bool,
     #[serde(default)]
@@ -343,6 +346,7 @@ impl Network {
         let host = request.is_some();
         let offer = Offer::new()?;
         let hello = serde_json::to_vec(&Hello {
+            game_text: true,
             windows: cfg!(windows),
             live_control: true,
             version: 1,
@@ -432,6 +436,7 @@ impl Network {
         *self.status.lock().unwrap() = Status {
             state: "pair".into(),
             live_control: remote.live_control,
+            game_text: remote.game_text,
             windows_host: if host { cfg!(windows) } else { remote.windows },
             host,
             peer: format!("{} · {}", remote.name, addr.ip()),

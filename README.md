@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.8"><strong>Download v0.1.8</strong></a> ·
-  <a href="https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_x64-setup.exe">Windows x64 (.exe)</a> ·
-  <a href="https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_universal.dmg">Universal Mac (.dmg)</a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.8-r2"><strong>Download v0.1.8 Revision 2</strong></a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8-r2/PrismDisplay_0.1.8_x64-setup.exe">Windows x64 (.exe)</a> ·
+  <a href="https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8-r2/PrismDisplay_0.1.8_universal.dmg">Universal Mac (.dmg)</a> ·
   <a href="#connect-two-computers">First connection</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#source-guide">Source guide</a> ·
@@ -41,14 +41,14 @@ PrismDisplay streams a desktop directly between two computers on a local network
 
 - Put both computers on the same trusted IPv4 network. Use Wi-Fi or Ethernet. USB-C or Thunderbolt needs an active network bridge with an IP address on each end.
 - Start with **Mirror · 1920 × 1080 · 60 Hz** to check the connection.
-- **[Download PrismDisplay](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.8)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
+- **[Download PrismDisplay](https://github.com/NoxusCZ/Prism-Display/releases/tag/v0.1.8-r2)** for each computer. The release includes SHA-256 checksums. These builds lack publisher signatures and Mac notarization, so your system may warn or block them. Build instructions appear below.
 
 ## Install on Windows
 
 **Windows 10 or 11, x64** with WebView2, Media Foundation and a Direct3D 11 GPU capable of H.264 decoding.
 
 1. **For Extend on a Windows sender, install the driver with Parsec.** If the Virtual Display Driver is already installed, skip to step 2. Otherwise, [download Parsec for Windows](https://parsec.app/downloads) and run the installer. On the [component selection screen](https://support.parsec.app/hc/en-us/articles/32381368159124-Install-Parsec-App-on-Windows), make sure **Virtual Display Driver** is checked, then finish setup. If you previously installed Parsec without the driver, [add it separately](https://support.parsec.app/hc/en-us/articles/32381178803604-VDD-Overview-Prerequisites-and-Installation).
-2. **Install PrismDisplay.** Run [`PrismDisplay_0.1.8_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_x64-setup.exe) and follow the wizard.
+2. **Install PrismDisplay.** Run [`PrismDisplay_0.1.8_x64-setup.exe`](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8-r2/PrismDisplay_0.1.8_x64-setup.exe) and follow the wizard.
 3. **Launch PrismDisplay** from Start. If Windows asks about network access, allow it only on a trusted private network.
 
 Windows Extend is experimental. Parsec documents the driver for its own sessions. Compatibility with PrismDisplay still needs hands-on verification. Start with **1920 × 1080 at 60 Hz** and choose a mode the driver supports.
@@ -78,7 +78,7 @@ Open `src-tauri\target\release\bundle\nsis` and run the generated `*-setup.exe`.
 
 **One download for Apple silicon and Intel.** macOS selects the native version for your Mac.
 
-1. Quit any running copy of PrismDisplay. [Download the universal Mac installer](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8/PrismDisplay_0.1.8_universal.dmg).
+1. Quit any running copy of PrismDisplay. [Download the universal Mac installer](https://github.com/NoxusCZ/Prism-Display/releases/download/v0.1.8-r2/PrismDisplay_0.1.8_universal.dmg).
 2. Open the disk image and drag **PrismDisplay** onto **Applications**. Choose **Replace** if you are upgrading.
 3. Eject the disk image. Open **PrismDisplay** from **Applications**.
 
@@ -150,19 +150,21 @@ Move the receiver’s pointer to the **top edge** to reveal the toolbar. Pin it 
 
 ### Switch from View only to remote control
 
-Install 0.1.8 on both computers. While connected, open PrismDisplay on the **sharing computer** and click **Allow remote input**. On the second computer, click the shared desktop to begin. Choose **Stop remote input** on the sender to return to View only. The receiver cannot grant itself access.
+Install 0.1.8 Revision 2 on both computers. While connected, open PrismDisplay on the **sharing computer** and click **Allow remote input**. On the second computer, click the shared desktop to begin. Choose **Stop remote input** on the sender to return to View only. The receiver cannot grant itself access.
 
-For Chrome on Windows, leave Game mode off. Click inside Chrome on the shared display, then press **⌘T** from the Mac or click the **+** on the tab strip. Move the pointer to the top edge to reveal the toolbar, which sits at the bottom during remote control.
+For full Chrome shortcuts on Windows, leave Game mode off. Click inside Chrome on the shared display, then press **⌘T** from the Mac or click the **+** on the tab strip. Move the pointer to the top edge to reveal the toolbar, which sits at the bottom during remote control.
 
 ### Game mode on Windows
 
 If you play with a controller and want to scroll a browser on the second screen, try **Game mode**. This experimental option leaves the Windows pointer in place and sends left clicks and scrolling to compatible background apps.
 
-1. Install 0.1.8 on both machines. On the Windows PC, select **Extend** and open **Display settings**.
+1. Install 0.1.8 Revision 2 on both machines. On the Windows PC, select **Extend** and open **Display settings**.
 2. Enable **Allow remote input**, then **Game mode**. Save and connect to the second computer.
 3. Move the browser window onto the extension and return focus to your game on the PC. On the Mac, click or scroll with two fingers.
 
-Some apps ignore background input or take focus and pause the game. Try it in a practice match first. Game mode disables remote typing, dragging and right clicks. For full trackpad and keyboard control, leave Game mode off. Switching from Game mode to Mirror resets control to view only.
+With Chrome on the Windows extension, click its text field from the Mac, then type. Revision 2 supports printable characters, Backspace, Delete, Enter and the left and right arrows. If the window moves or another app covers the click, click the field again. PrismDisplay targets only the clicked background Chrome window and does not send Game mode keystrokes to the system keyboard.
+
+Some apps ignore background input or take focus and pause the game. Try it in a practice match first. Game mode blocks shortcuts, dragging and right clicks. For full trackpad and keyboard control, leave Game mode off. Switching from Game mode to Mirror resets control to view only.
 
 ### Reading the live statistics
 

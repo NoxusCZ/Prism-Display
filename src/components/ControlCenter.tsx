@@ -120,7 +120,7 @@ export function ControlCenter({
                 {!session.settings?.control
                   ? "View only"
                   : session.settings.game_mode
-                    ? "Game mode · Click and scroll"
+                    ? "Game mode · Background input"
                     : "Keyboard and mouse control enabled"}
               </p>
               {session.live_control ? (

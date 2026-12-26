@@ -322,7 +322,7 @@ export default function App() {
                         {s.settings?.config.height} ·{" "}
                         {s.settings?.control
                           ? s.settings.game_mode
-                            ? "Game mode · Click and scroll"
+                            ? "Game mode · Background input"
                             : "Remote input allowed"
                           : "View only"}
                       </p>

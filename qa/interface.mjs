@@ -134,6 +134,19 @@ try {
   await click(button("Extend"));
   await click(q('[title="Display settings"]'));
   assert.match(q("aside").textContent, /Parsec/);
+  for (const [side, x, y] of [
+    ["Above", 0, -1],
+    ["Right", 1, 0],
+    ["Below", 0, 1],
+    ["Left", -1, 0],
+  ]) {
+    await click(button(side));
+    assert.equal(button(side).getAttribute("aria-pressed"), "true");
+    assert.equal(
+      q(".arrange div + div").style.transform.replaceAll(" ", ""),
+      `translate(${87 * x}px,${53 * y}px)`,
+    );
+  }
   await change(q("#size"), "2560");
   await click(button("120 Hz"));
   await click(q('[aria-label="Allow remote input"]'));
@@ -145,6 +158,8 @@ try {
   await click(q('[aria-label="Game mode"]'));
   await click(button("Save settings"));
   const saved = JSON.parse(w.localStorage.display);
+  assert.deepEqual(saved.config.position, { x: -1, y: 0 });
+  check("all four positions move the preview and save the selected edge");
   assert.equal(saved.control, false);
   assert.deepEqual(
     [
@@ -316,6 +331,7 @@ try {
   );
   check("Mac text and Command+T with a missing modifier keydown");
   session.settings = { ...session.settings, game_mode: true };
+  session.game_text = true;
   await wait(350);
   const before = calls("hid").length;
   letters();
@@ -347,8 +363,32 @@ try {
     [true, true, false],
   );
   assert.deepEqual([...game[3].at], [0.5, 0.5]);
+  const typed = calls("hid").length;
+  letters();
+  for (const code of ["Backspace", "Enter", "Escape", "Tab"]) {
+    d.activeElement.dispatchEvent(
+      new w.KeyboardEvent("keydown", { bubbles: true, code, key: code }),
+    );
+  }
+  d.activeElement.dispatchEvent(
+    new w.KeyboardEvent("keydown", {
+      bubbles: true,
+      code: "KeyT",
+      key: "t",
+      metaKey: true,
+    }),
+  );
+  w.dispatchEvent(new w.Event("blur"));
+  letters();
+  await wait();
+  assert.deepEqual(
+    calls("hid")
+      .slice(typed)
+      .map(({ event }) => event.value ?? event.code),
+    ["a", "ž", "+", "Backspace", "Enter"],
+  );
   check(
-    "Game mode sends clicks and targeted scrolling without moving the host pointer or typing",
+    "Game mode gates text on click and blur, suppresses shortcuts and forwards editing keys",
   );
   await click(button("Disconnect"));
   assert.equal(calls("disconnect").length, 2);

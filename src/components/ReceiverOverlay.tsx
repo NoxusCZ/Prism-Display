@@ -22,6 +22,7 @@ export function ReceiverOverlay({
   const [hint, setHint] = useState("");
   const hintTimer = useRef<number>(0);
   const ready = useRef(control);
+  const gameTarget = useRef(false);
   const surface = useRef<HTMLDivElement>(null);
   function notify(message: string) {
     setHint(message);
@@ -48,6 +49,7 @@ export function ReceiverOverlay({
     const pressed = buttons.current.get(pointerId);
     if (!pressed) return;
     buttons.current.delete(pointerId);
+    if (game) gameTarget.current = completed;
     // A background click is committed only on a real in-frame release.
     if (game && !completed) return;
     send({ type: "MouseButton", ...pressed, down: false });
@@ -69,8 +71,35 @@ export function ReceiverOverlay({
         ? e.code.replace(/^Meta(Left|Right)$/, "Command$1")
         : e.code;
       const down = e.type === "keydown";
+      if (game) {
+        if (
+          !control ||
+          !session.game_text ||
+          !session.windows_host ||
+          !gameTarget.current ||
+          e.target !== surface.current ||
+          !down ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.altKey ||
+          e.isComposing ||
+          e.key === "Dead"
+        )
+          return;
+        if ([...e.key].length === 1 && e.key.codePointAt(0)! >= 32) {
+          e.preventDefault();
+          send({ type: "Text", value: e.key });
+        } else if (
+          ["Backspace", "Delete", "Enter", "ArrowLeft", "ArrowRight"].includes(
+            code,
+          )
+        ) {
+          e.preventDefault();
+          send({ type: "KeyEvent", code, down: true });
+        }
+        return;
+      }
       if (
-        game ||
         !ready.current ||
         (e.target instanceof HTMLSelectElement && !keys.has(code)) ||
         !control ||
@@ -113,6 +142,7 @@ export function ReceiverOverlay({
       }
     };
     const release = () => {
+      gameTarget.current = false;
       for (const id of buttons.current.keys()) releaseButton(id);
       for (const code of keys) send({ type: "KeyEvent", code, down: false });
       keys.clear();
@@ -130,7 +160,14 @@ export function ReceiverOverlay({
       window.removeEventListener("keyup", handle);
       window.removeEventListener("blur", release);
     };
-  }, [control, game, mac, session.live_control, session.windows_host]);
+  }, [
+    control,
+    game,
+    mac,
+    session.live_control,
+    session.windows_host,
+    session.game_text,
+  ]);
   function position(e: React.MouseEvent) {
     const scale = Math.min(innerWidth / c.width, innerHeight / c.height);
     const x =
@@ -154,6 +191,7 @@ export function ReceiverOverlay({
     const { x, y, outside } = position(e);
     if (down !== false && outside) return;
     if (down) {
+      gameTarget.current = false;
       ready.current = true;
       setHint("");
       e.currentTarget.focus({ preventScroll: true });
@@ -230,7 +268,7 @@ export function ReceiverOverlay({
             className="small"
             title={
               game
-                ? "Background clicks and scrolling only. Some apps may take focus."
+                ? "Click a background Chrome text field to type. Some apps may take focus."
                 : control
                   ? "Trackpad and keyboard enabled"
                   : "Enable Allow remote input on the sharing computer."
